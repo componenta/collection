@@ -387,7 +387,7 @@ final readonly class Collection implements
     {
         $items = [];
         foreach ($this->items as $key => $value) {
-            $items[$key] = $mapper($value, $key);
+            $items[$key] = Callbacks::apply($mapper, $value, $key);
         }
 
         return new self($items);
@@ -404,7 +404,7 @@ final readonly class Collection implements
     {
         $items = [];
         foreach ($this->items as $key => $value) {
-            $mapped = $mapper($value, $key);
+            $mapped = Callbacks::apply($mapper, $value, $key);
             $constraint->check($mapped);
             $items[$key] = $mapped;
         }
@@ -500,7 +500,7 @@ final readonly class Collection implements
     {
         $groups = [];
         foreach ($this->items as $key => $value) {
-            $group = $selector($value, $key);
+            $group = Callbacks::apply($selector, $value, $key);
             Keys::check($group);
             $groups[$group][$key] = $value;
         }
@@ -522,7 +522,7 @@ final readonly class Collection implements
     {
         $items = [];
         foreach ($this->items as $key => $value) {
-            $newKey = $selector($value, $key);
+            $newKey = Callbacks::apply($selector, $value, $key);
             Keys::check($newKey);
             Keys::absent($items, $newKey);
             $items[$newKey] = $value;
@@ -559,7 +559,7 @@ final readonly class Collection implements
     {
         $keys = [];
         foreach ($this->items as $key => $value) {
-            $keys[$key] = $selector($value, $key);
+            $keys[$key] = Callbacks::apply($selector, $value, $key);
         }
         uasort($keys, Callbacks::comparator($compare));
 
@@ -646,7 +646,7 @@ final readonly class Collection implements
         $seen = [];
         $items = [];
         foreach ($this->items as $key => $value) {
-            $identity = $selector($value, $key);
+            $identity = Callbacks::apply($selector, $value, $key);
             Keys::check($identity);
             if (!isset($seen[$identity])) {
                 $seen[$identity] = $key;

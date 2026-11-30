@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Collection\Traits;
 
+use Componenta\Collection\Internal\Callbacks;
+
 use Componenta\Number\NumericAggregate;
 use Componenta\Number\Exception\InvalidNumberException;
 use Componenta\Number\Exception\NumberDomainException;
@@ -63,7 +65,7 @@ trait NumericAggregating
     private function projectNumbers(callable $selector): Generator
     {
         foreach ($this->itemsForTraversal() as $key => $value) {
-            yield $selector($value, $key);
+            yield Callbacks::apply($selector, $value, $key);
         }
     }
 }

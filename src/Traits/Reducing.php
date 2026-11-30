@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Collection\Traits;
 
+use Componenta\Collection\Internal\Callbacks;
+
 /**
  * Single-pass reduction; the receiver supplies its traversal source.
  *
@@ -24,7 +26,7 @@ trait Reducing
     public function reduce(callable $reducer, mixed $initial): mixed
     {
         foreach ($this->itemsForTraversal() as $key => $value) {
-            $initial = $reducer($initial, $value, $key);
+            $initial = Callbacks::reduce($reducer, $initial, $value, $key);
         }
 
         return $initial;

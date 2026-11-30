@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Collection\Traits;
 
+use Componenta\Collection\Internal\Callbacks;
+
 /**
  * Single-pass visitation.
  *
@@ -19,7 +21,7 @@ trait Visiting
     public function each(callable $consumer): void
     {
         foreach ($this->itemsForTraversal() as $key => $value) {
-            $consumer($value, $key);
+            Callbacks::apply($consumer, $value, $key);
         }
     }
 }

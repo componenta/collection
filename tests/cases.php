@@ -991,6 +991,91 @@ return [
         same($source->intersect([])->toArray(), []);
         same($source->diff([])->toArray(), $source->toArray());
     },
+    'by-reference callbacks cannot change the entry keys or bypass the value constraint' => static function (): void {
+        $items = ['a' => 3, 'b' => 1, 'c' => 2];
+        $source = Collection::ofInts($items);
+        $mapper = static function (mixed &$value, mixed &$key): string {
+            $result = $key . ':' . $value;
+            $value = 'bad';
+            $key = 'duplicate';
+            return $result;
+        };
+        $selector = static function (mixed &$value, mixed &$key): string {
+            $result = 'k' . $value;
+            $value = 'bad';
+            $key = null;
+            return $result;
+        };
+        $predicate = static function (mixed &$value, mixed &$key): bool {
+            $keep = $value !== 1;
+            $value = 'bad';
+            $key = null;
+            return $keep;
+        };
+        same($source->map($mapper)->toArray(), ['a' => 'a:3', 'b' => 'b:1', 'c' => 'c:2']);
+        same($source->mapTo(ValueConstraint::strings(), $mapper)->toArray(), ['a' => 'a:3', 'b' => 'b:1', 'c' => 'c:2']);
+        same($source->filter($predicate)->toArray(), ['a' => 3, 'c' => 2]);
+        same($source->reject($predicate)->toArray(), ['b' => 1]);
+        [$kept, $removed] = $source->partition($predicate);
+        same($kept->toArray(), ['a' => 3, 'c' => 2]);
+        same($removed->toArray(), ['b' => 1]);
+        $groups = $source->groupBy($selector);
+        same($groups->get('k3')->toArray(), ['a' => 3]);
+        same($groups->get('k1')->toArray(), ['b' => 1]);
+        same($groups->get('k2')->toArray(), ['c' => 2]);
+        same($groups->get('k3')->constraint, $source->constraint);
+        $keyed = $source->keyBy($selector);
+        same($keyed->toArray(), ['k3' => 3, 'k1' => 1, 'k2' => 2]);
+        same($keyed->constraint, $source->constraint);
+        same($source->uniqueBy($selector)->toArray(), $items);
+        $byRefCompare = static function (mixed &$left, mixed &$right): int {
+            $result = $left <=> $right;
+            $left = $right = 'bad';
+            return $result;
+        };
+        same($source->sortBy($selector, $byRefCompare)->toArray(), ['b' => 1, 'c' => 2, 'a' => 3]);
+        same($source->sort($byRefCompare)->toArray(), ['b' => 1, 'c' => 2, 'a' => 3]);
+        same($source->min($byRefCompare), 1);
+        same($source->max($byRefCompare), 3);
+        same($source->toArray(), $items);
+        same($source->values()->keyBy($selector)->toArray(), ['k3' => 3, 'k1' => 1, 'k2' => 2]);
+        same($source->values()->groupBy($selector)->get('k1')->toList(), [1]);
+        same($source->values()->uniqueBy($selector)->toList(), [3, 1, 2]);
+        same($source->values()->map($mapper)->toList(), ['0:3', '1:1', '2:2']);
+        $lazy = LazyCollection::from(static fn () => $items, ValueConstraint::ints());
+        same($lazy->map($mapper)->toArray(), ['a' => 'a:3', 'b' => 'b:1', 'c' => 'c:2']);
+        same($lazy->mapTo(ValueConstraint::strings(), $mapper)->toArray(), ['a' => 'a:3', 'b' => 'b:1', 'c' => 'c:2']);
+        same($lazy->filter($predicate)->toArray(), ['a' => 3, 'c' => 2]);
+        same($lazy->toArray(), $items);
+    },
+    'callbacks retaining reference arguments cannot alias later traversal entries' => static function (): void {
+        $entries = [];
+        $collector = static function (mixed &$value, mixed &$key) use (&$entries): void {
+            $entries[] = [&$key, &$value];
+        };
+        $items = ['a' => 2, 'b' => 3];
+        foreach ([Collection::from($items), LazyCollection::from(static fn () => $items)] as $source) {
+            $entries = [];
+            $source->each($collector);
+            same($entries, [['a', 2], ['b', 3]]);
+            $entries[0][1] = 'changed';
+            same($entries[1], ['b', 3]);
+            same($source->toArray(), $items);
+            $entries = [];
+            same($source->sum(static function (mixed &$value, mixed &$key) use ($collector): int {
+                $collector($value, $key);
+                return $value;
+            }), 5);
+            same($entries, [['a', 2], ['b', 3]]);
+            $entries = [];
+            same($source->reduce(static function (mixed &$acc, mixed &$value, mixed &$key) use ($collector): int {
+                $collector($value, $key);
+                $acc += $value;
+                return $acc;
+            }, 0), 5);
+            same($entries, [['a', 2], ['b', 3]]);
+        }
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

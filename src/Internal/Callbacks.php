@@ -16,6 +16,38 @@ final class Callbacks
     private function __construct() {}
 
     /**
+     * Give callbacks local copies of the entry variables. A by-reference
+     * parameter must not rewrite the key/value used to build a collection.
+     *
+     * @template V
+     * @template K of array-key
+     * @template R
+     * @param callable(V, K): R $callback
+     * @param V $value
+     * @param K $key
+     * @return R
+     */
+    public static function apply(callable $callback, mixed $value, int|string $key): mixed
+    {
+        return $callback($value, $key);
+    }
+
+    /**
+     * @template V
+     * @template K of array-key
+     * @template R
+     * @param callable(R, V, K): R $reducer
+     * @param R $accumulator
+     * @param V $value
+     * @param K $key
+     * @return R
+     */
+    public static function reduce(callable $reducer, mixed $accumulator, mixed $value, int|string $key): mixed
+    {
+        return $reducer($accumulator, $value, $key);
+    }
+
+    /**
      * @template V
      * @template K of array-key
      * @param callable(V, K): bool $predicate

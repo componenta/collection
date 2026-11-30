@@ -183,7 +183,7 @@ final readonly class LazyCollection implements
     {
         return new self(function () use ($mapper): iterable {
             foreach ($this as $key => $value) {
-                yield $key => $mapper($value, $key);
+                yield $key => Callbacks::apply($mapper, $value, $key);
             }
         }, null);
     }
@@ -199,7 +199,7 @@ final readonly class LazyCollection implements
     {
         return new self(function () use ($mapper, $constraint): iterable {
             foreach ($this as $key => $value) {
-                $mapped = $mapper($value, $key);
+                $mapped = Callbacks::apply($mapper, $value, $key);
                 $constraint->check($mapped);
                 yield $key => $mapped;
             }
