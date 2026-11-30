@@ -39,7 +39,7 @@ Input is consumed once and copied at the top level. Native arrays already have c
 | toArray / toList | Preserve keys / discard keys | Both return a list |
 | lazy | Lazy view over finite snapshot | Same |
 
-Array keys must be integers or strings whose representation is preserved by PHP arrays. For example, a generator key "1" is rejected, but "01" is accepted; a native array literal already normalizes "1" to integer 1. Duplicate key errors use DuplicateKeyException. Type mismatch errors use TypeMismatchException. Invalid size/key errors use InvalidArgumentException.
+Array keys must be integers or strings whose representation is preserved by PHP arrays. For example, a generator key "1" is rejected, but "01" is accepted; a native array literal already normalizes "1" to integer 1. Direct scalar key/index arguments follow PHP's normal call-site coercion rules; enable strict_types in calling code. The key validation applied to iterable entries and selector results does not coerce values. Duplicate key errors use DuplicateKeyException. Type mismatch errors use TypeMismatchException. Invalid size/key errors use InvalidArgumentException.
 
 The read-only interface intentionally excludes transformation methods; clients requiring only traversal should accept iterable or the minimal interface. Concrete classes are final; domain collections should use composition.
 

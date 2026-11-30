@@ -90,10 +90,13 @@ function guardedBoundary(iterable $raw): void
     assertType('Componenta\Collection\LazyCollection<string, string>', $checked->lazy()->mapTo(ValueConstraint::strings(), $convert));
 }
 
-/** @param \Componenta\Collection\Concatenable<mixed, int> $target */
-function appendArbitraryInputKeys(\Componenta\Collection\Concatenable $target): void
+/**
+ * @param \Componenta\Collection\Concatenable<mixed, int> $target
+ * @return \Componenta\Collection\Concatenable<mixed, int>
+ */
+function appendArbitraryInputKeys(\Componenta\Collection\Concatenable $target): \Componenta\Collection\Concatenable
 {
-    $target->concat(['a' => 1, 'b' => 2]);
+    return $target->concat(['a' => 1, 'b' => 2]);
 }
 
 function listAcceptsArbitraryInputKeys(): void

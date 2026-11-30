@@ -18,4 +18,7 @@ jobs:
       - run: composer test:standalone
       - run: composer analyse
       - run: composer coverage
+      - run: composer bench -- --revs=5 --iterations=3
+        env:
+          XDEBUG_MODE: off
       - run: composer mutate

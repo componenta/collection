@@ -955,6 +955,42 @@ return [
         same($unchecked->constraint, null);
         same($unchecked->toArray(), ['x' => null]);
     },
+    'contains stops immediately on the first strict match' => static function (): void {
+        $reads = 0;
+        $sequence = LazyCollection::once((static function () use (&$reads): Generator {
+            ++$reads;
+            yield 'a' => '1';
+            ++$reads;
+            yield 'a' => 1;
+            throw new RuntimeException('contains must not request an entry after a strict match');
+        })());
+        same($sequence->contains(1), true);
+        same($reads, 2);
+        raises(LogicException::class, static fn () => $sequence->contains(1));
+        same(LazyCollection::from(static fn () => [false, null])->contains(0), false);
+    },
+    'set-like operations ignore every input key and retain repeated values correctly' => static function (): void {
+        $other = static function (): Generator {
+            yield 'duplicate' => 1;
+            yield 'duplicate' => 2;
+            yield 3 => '1';
+            yield 3 => null;
+        };
+        $source = Collection::from(['x' => 1, 'y' => 3, 5 => 2, 'z' => 1, 's' => '1', 'n' => null]);
+        same($source->intersect($other())->toArray(), ['x' => 1, 5 => 2, 'z' => 1, 's' => '1', 'n' => null]);
+        same($source->diff($other())->toArray(), ['y' => 3]);
+        $list = $source->values();
+        same($list->intersect($other())->toList(), [1, 2, 1, '1', null]);
+        same($list->diff($other())->toList(), [3]);
+        $arbitrary = static function (): Generator {
+            yield new stdClass() => 1;
+            yield null => 3;
+        };
+        same($source->intersect($arbitrary())->toArray(), ['x' => 1, 'y' => 3, 'z' => 1]);
+        same($source->diff($arbitrary())->toArray(), [5 => 2, 's' => '1', 'n' => null]);
+        same($source->intersect([])->toArray(), []);
+        same($source->diff([])->toArray(), $source->toArray());
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {
