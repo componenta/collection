@@ -901,6 +901,60 @@ return [
             raises(TypeMismatchException::class, static fn () => $source->mapTo(ValueConstraint::strings(), $mapper)->toList());
         }
     },
+    'native array construction never retains top-level references or bypasses constraints' => static function (): void {
+        $external = 1;
+        $items = ['x' => &$external, 7 => 2];
+        $sources = [
+            Collection::from($items),
+            Collection::checked(ValueConstraint::ints(), $items),
+            ListCollection::from($items),
+            ListCollection::checked(ValueConstraint::ints(), $items),
+        ];
+        $external = 99;
+        foreach ($sources as $collection) {
+            same($collection->toList(), [1, 2]);
+            $snapshot = $collection->toArray();
+            $firstKey = array_key_first($snapshot);
+            $snapshot[$firstKey] = -1;
+            same($collection->toList(), [1, 2]);
+        }
+
+        $external = 'not int';
+        raises(TypeMismatchException::class, static fn () => Collection::ofInts($items));
+        raises(TypeMismatchException::class, static fn () => ListCollection::ofInts($items));
+        foreach ([
+            static fn () => Collection::from(entries([['a', 1], ['a', 2]])),
+            static fn () => Collection::checked(ValueConstraint::ints(), entries([['a', 1], ['a', 2]])),
+        ] as $construct) {
+            raises(DuplicateKeyException::class, $construct);
+        }
+    },
+    'finite snapshots become lazy views without rechecking accepted elements' => static function (): void {
+        $checks = 0;
+        $constraint = ValueConstraint::matching('int', static function (mixed $value) use (&$checks): bool {
+            ++$checks;
+            return is_int($value);
+        });
+        $finite = Collection::checked($constraint, ['a' => 1, 'b' => 2, 'c' => 3]);
+        same($checks, 3);
+        $lazy = $finite->lazy();
+        same($lazy->constraint, $constraint);
+        same($checks, 3);
+        same($lazy->take(1)->toArray(), ['a' => 1]);
+        same($lazy->toList(), [1, 2, 3]);
+        same($checks, 3);
+        $view = $finite->values()->lazy();
+        same($view->constraint, $constraint);
+        same($view->toArray(), [1, 2, 3]);
+        same($checks, 3);
+        $materialized = $lazy->collect();
+        same($materialized->constraint, $constraint);
+        same($materialized->toArray(), $finite->toArray());
+        same($checks, 6);
+        $unchecked = LazyCollection::fromCollection(Collection::from(['x' => null]));
+        same($unchecked->constraint, null);
+        same($unchecked->toArray(), ['x' => null]);
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

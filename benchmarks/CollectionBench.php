@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Componenta\Collection\Collection;
 use Componenta\Collection\ListCollection;
 use PhpBench\Attributes as Bench;
 
@@ -42,6 +43,27 @@ final class CollectionBench
     {
         $this->collection->lazy()->filter(static fn (int $n): bool => $n % 2 === 0)
             ->map(static fn (int $n): int => $n * 2)->take(10)->toList();
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchEagerPrefix(): void
+    {
+        $this->collection->filter(static fn (int $n): bool => $n % 2 === 0)
+            ->map(static fn (int $n): int => $n * 2)->take(10)->toList();
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchKeyedArrayConstruction(): void
+    {
+        Collection::from($this->input);
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchKeyedIterableConstruction(): void
+    {
+        Collection::from((static function (array $input): Generator {
+            yield from $input;
+        })($this->input));
     }
 
     #[Bench\BeforeMethods('setUp')]

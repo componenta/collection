@@ -133,6 +133,20 @@ final readonly class LazyCollection implements
     }
 
     /**
+     * A finite immutable collection already owns a validated snapshot.
+     * This view needs neither key normalization nor another guard pass.
+     *
+     * @template K of array-key
+     * @template V
+     * @param Collection<K, V> $collection
+     * @return self<K, V>
+     */
+    public static function fromCollection(Collection $collection): self
+    {
+        return new self(static fn (): iterable => $collection->toArray(), $collection->constraint);
+    }
+
+    /**
      * One-shot source; the first started traversal consumes its sole lease,
      * even if traversal is abandoned or fails. Descendants share that lease.
      *

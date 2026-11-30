@@ -138,7 +138,7 @@ final readonly class ListCollection implements
      */
     public static function from(iterable $items = []): self
     {
-        return new self(Collection::from(self::entries($items)));
+        return new self(Collection::from(is_array($items) ? array_values($items) : self::entries($items)));
     }
 
     /**
@@ -149,7 +149,7 @@ final readonly class ListCollection implements
      */
     public static function checked(ValueConstraint $constraint, iterable $items = []): self
     {
-        return new self(Collection::checked($constraint, self::entries($items)));
+        return new self(Collection::checked($constraint, is_array($items) ? array_values($items) : self::entries($items)));
     }
 
     /**

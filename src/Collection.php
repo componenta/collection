@@ -153,9 +153,14 @@ final readonly class Collection implements
     public static function from(iterable $items = []): self
     {
         $result = [];
+        // Native arrays already have canonical, unique keys. Still copy each
+        // value by value to detach top-level references from caller storage.
+        $nativeArray = is_array($items);
         foreach ($items as $key => $value) {
-            Keys::check($key);
-            Keys::absent($result, $key);
+            if (!$nativeArray) {
+                Keys::check($key);
+                Keys::absent($result, $key);
+            }
             $result[$key] = $value;
         }
 
@@ -172,9 +177,14 @@ final readonly class Collection implements
     public static function checked(ValueConstraint $constraint, iterable $items = []): self
     {
         $result = [];
+        // Native arrays already have canonical, unique keys. Still copy each
+        // value by value to detach top-level references from caller storage.
+        $nativeArray = is_array($items);
         foreach ($items as $key => $value) {
-            Keys::check($key);
-            Keys::absent($result, $key);
+            if (!$nativeArray) {
+                Keys::check($key);
+                Keys::absent($result, $key);
+            }
             $constraint->check($value);
             $result[$key] = $value;
         }
@@ -662,6 +672,6 @@ final readonly class Collection implements
     /** @return LazyCollection<TKey, TValue> */
     public function lazy(): LazyCollection
     {
-        return LazyCollection::from(fn (): iterable => $this->items, $this->constraint);
+        return LazyCollection::fromCollection($this);
     }
 }
