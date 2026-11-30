@@ -350,10 +350,11 @@ return [
         $starts = 0;
         $lazy = LazyCollection::from(static function () use (&$reads, &$starts): iterable {
             ++$starts;
-            for ($n = 1; ; ++$n) {
+            for ($n = 1; $n <= 8; ++$n) {
                 ++$reads;
                 yield $n * 10 => $n;
             }
+            throw new RuntimeException('Lazy prefix requested more than the test source permits.');
         }, ValueConstraint::ints());
         $pipeline = $lazy->filter(static fn (int $n, int $key) => $n % 2 === 0 && $key === $n * 10)
             ->map(static fn (int $n) => 'n' . $n)->take(2);
@@ -552,10 +553,11 @@ return [
         $read = 0;
         $calls = [];
         $lazy = LazyCollection::once((static function () use (&$read): Generator {
-            for ($n = 1; ; ++$n) {
+            for ($n = 1; $n <= 3; ++$n) {
                 ++$read;
                 yield 'k' . $n => $n;
             }
+            throw new RuntimeException('Aggregation requested an item beyond the prefix.');
         })())->take(3);
         same($lazy->sum(static function (int $value, string $key) use (&$calls): int {
             $calls[] = [$key, $value];
