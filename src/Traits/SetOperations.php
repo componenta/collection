@@ -27,12 +27,7 @@ trait SetOperations
     #[\NoDiscard]
     public function intersect(iterable $other): static
     {
-        $values = new StrictValueIndex();
-        foreach ($other as $value) {
-            $values->add($value);
-        }
-
-        return $this->filter(static fn (mixed $value): bool => $values->contains($value));
+        return $this->filterByMembership($other, false);
     }
 
     /**
@@ -42,11 +37,31 @@ trait SetOperations
     #[\NoDiscard]
     public function diff(iterable $other): static
     {
-        $values = new StrictValueIndex();
-        foreach ($other as $value) {
-            $values->add($value);
+        return $this->filterByMembership($other, true);
+    }
+
+    /**
+     * @param iterable<mixed, mixed> $other
+     * @return static
+     */
+    private function filterByMembership(iterable $other, bool $exclude): static
+    {
+        if (is_array($other) && count($other) <= 16) {
+            // Snapshot by value, even if the input array has reference
+            // elements. A custom filter may run after the input changes.
+            $snapshot = [];
+            foreach ($other as $value) {
+                $snapshot[] = $value;
+            }
+
+            return $this->filter(static fn (mixed $value): bool => in_array($value, $snapshot, true) !== $exclude);
         }
 
-        return $this->filter(static fn (mixed $value): bool => !$values->contains($value));
+        $index = new StrictValueIndex();
+        foreach ($other as $value) {
+            $index->add($value);
+        }
+
+        return $this->filter(static fn (mixed $value): bool => $index->contains($value) !== $exclude);
     }
 }

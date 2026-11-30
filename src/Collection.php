@@ -628,8 +628,20 @@ final readonly class Collection implements
     #[\NoDiscard]
     public function unique(): static
     {
-        $seen = new StrictValueIndex();
         $items = [];
+        // For short collections the native scan is faster and allocates
+        // no auxiliary membership tables. Bound the quadratic path.
+        if (count($this->items) <= 32) {
+            foreach ($this->items as $key => $value) {
+                if (!in_array($value, $items, true)) {
+                    $items[$key] = $value;
+                }
+            }
+
+            return new self($items, $this->constraint);
+        }
+
+        $seen = new StrictValueIndex();
         foreach ($this->items as $key => $value) {
             if (!$seen->contains($value)) {
                 $seen->add($value);

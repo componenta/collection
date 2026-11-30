@@ -1266,6 +1266,73 @@ return [
         same(ListCollection::from($items)->intersect([$prefix, $prefix . '2'])->toList(), [$prefix, $prefix . '2', $prefix]);
         same(ListCollection::from($items)->diff([$prefix, $prefix . '2'])->toList(), [$prefix . '1', $prefix . '1', $prefix . "\0"]);
     },
+    'short and indexed membership paths agree at their size boundaries' => static function (): void {
+        $object = new CollectionFixture(1);
+        $pool = [0, '0', false, null, 0.0, -0.0, NAN, NAN, 1, '1', 1.0, true, [1], ['1'], $object, new CollectionFixture(1), $object];
+        foreach ([0, 1, 15, 16, 17, 31, 32, 33, 64, 129] as $size) {
+            $items = [];
+            for ($i = 0; $i < $size; ++$i) {
+                $items['k' . $i] = $pool[$i % count($pool)];
+            }
+            $expected = [];
+            foreach ($items as $key => $value) {
+                if (!in_array($value, $expected, true)) {
+                    $expected[$key] = $value;
+                }
+            }
+            $collection = Collection::from($items);
+            same(array_keys($collection->unique()->toArray()), array_keys($expected));
+            same($collection->unique()->count(), count($expected));
+            foreach ([0, 1, 15, 16, 17, 32] as $otherSize) {
+                $other = [];
+                for ($i = 0; $i < $otherSize; ++$i) {
+                    $other['x' . $i] = $pool[($i + 3) % count($pool)];
+                }
+                $yes = array_filter($items, static fn (mixed $value): bool => in_array($value, $other, true));
+                $no = array_filter($items, static fn (mixed $value): bool => !in_array($value, $other, true));
+                same(array_keys($collection->intersect($other)->toArray()), array_keys($yes));
+                same(array_keys($collection->diff($other)->toArray()), array_keys($no));
+                same(array_keys($collection->intersect((static function () use ($other): Generator { yield from $other; })())->toArray()), array_keys($yes));
+            }
+        }
+
+        foreach ([32, 33] as $size) {
+            $items = array_fill(0, $size, 1);
+            $items[$size - 1] = 2;
+            $collection = Collection::ofInts($items);
+            same($collection->unique()->toArray(), [0 => 1, $size - 1 => 2]);
+            same($collection->unique()->constraint, $collection->constraint);
+            same($collection->values()->unique()->toList(), [1, 2]);
+        }
+    },
+    'set operation traits snapshot short reference arrays before invoking custom filters' => static function (): void {
+        $reference = 1;
+        $other = ['a' => &$reference, 'b' => 3];
+        $custom = new class ([1, 2, 3], static function () use (&$reference): void { $reference = 2; }) implements \Componenta\Collection\SetOperable {
+            use \Componenta\Collection\Traits\SetOperations;
+
+            public function __construct(public array $items, private Closure $beforeFilter)
+            {
+            }
+
+            public function filter(callable $predicate): static
+            {
+                ($this->beforeFilter)();
+                return new self(array_values(array_filter($this->items, $predicate)), $this->beforeFilter);
+            }
+        };
+        same($custom->intersect($other)->items, [1, 3]);
+        same($reference, 2);
+        $reference = 1;
+        same($custom->diff($other)->items, [2]);
+        same($reference, 2);
+
+        $reference = 1;
+        $large = [...array_fill(0, 16, 9), &$reference, 3];
+        same($custom->intersect($large)->items, [1, 3]);
+        $reference = 1;
+        same($custom->diff($large)->items, [2]);
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

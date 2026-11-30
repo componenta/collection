@@ -110,4 +110,16 @@ final class CollectionBench
         $input = array_map(static fn (int $n): string => $prefix . $n, $this->input);
         $result = ListCollection::from($input)->unique();
     }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchUniqueShort(): void
+    {
+        $result = $this->collection->take(32)->unique();
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchIntersectShort(): void
+    {
+        $result = $this->collection->intersect(range(1, 8));
+    }
 }
