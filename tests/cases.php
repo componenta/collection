@@ -755,7 +755,7 @@ return [
                 }
             }
             foreach ((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-                if ($method->isStatic() || $method->isConstructor() || $method->getName() === 'constraint') {
+                if ($method->isStatic() || $method->isConstructor() || in_array($method->getName(), ['constraint', '__serialize', '__unserialize'], true)) {
                     continue;
                 }
                 same(isset($covered[$method->getName()]), true);
@@ -1397,6 +1397,91 @@ return [
             $other = array_slice($integers, 0, 100);
             same($source->intersect($other)->toList(), array_values(array_filter($items, static fn (int $value): bool => in_array($value, $other, true))));
             same($source->diff($other)->toList(), array_values(array_filter($items, static fn (int $value): bool => !in_array($value, $other, true))));
+        }
+    },
+    'unchecked finite collections serialize data without exposing internal representation' => static function (): void {
+        $value = new CollectionFixture(7);
+        $keyed = Collection::from(['x' => null, -2 => 1, '01' => $value]);
+        $list = ListCollection::from([null, '1', 1, $value]);
+
+        foreach ([$keyed, $list, Collection::from(), ListCollection::from()] as $source) {
+            $restored = unserialize(serialize($source));
+            same($restored::class, $source::class);
+            same(array_keys(iterator_to_array($restored)), array_keys(iterator_to_array($source)));
+            same($restored->count(), $source->count());
+            same($restored->isEmpty(), $source->isEmpty());
+            same($restored instanceof Collection ? $restored->constraint : $restored->constraint(), null);
+            // The object is restored by PHP rather than kept by identity.
+            foreach ($source as $key => $item) {
+                if ($item instanceof CollectionFixture) {
+                    same($restored->get($key)->id, $item->id);
+                    same($restored->get($key) === $item, false);
+                } else {
+                    same($restored->get($key), $item);
+                }
+            }
+        }
+
+        $restored = unserialize(serialize($list));
+        same($restored->withAdded(2)->take(2)->toArray(), [null, '1']);
+        same($restored->keys()->toArray(), [0, 1, 2, 3]);
+
+        // Serialization must not silently discard validation or consume
+        // a lazy source. Runtime guards hold nonserializable closures.
+        $reads = 0;
+        $lazy = LazyCollection::from(static function () use (&$reads): Generator {
+            ++$reads;
+            yield 1;
+        });
+        foreach ([
+            Collection::ofInts([1]),
+            ListCollection::ofInts([1]),
+            ValueConstraint::ints(),
+            $lazy,
+        ] as $unsupported) {
+            raises(LogicException::class, static fn () => serialize($unsupported));
+        }
+        same($reads, 0);
+        same($lazy->first(), 1);
+    },
+    'deserialization rejects forged internal state and restores independent entry values' => static function (): void {
+        // Build an object payload from ordinary serialized data so that
+        // __unserialize() is exercised by PHP, not just called directly.
+        $payload = static function (string $class, array $data): string {
+            return sprintf('O:%d:"%s":%s', strlen($class), $class, substr(serialize($data), 2));
+        };
+        foreach ([Collection::class, ListCollection::class] as $class) {
+            foreach ([
+                [],
+                ['items' => null],
+                ['items' => new ArrayObject([1])],
+                ['items' => 'bad'],
+                ['items' => [1], 'constraint' => null],
+                ['collection' => Collection::from(['bad-key' => 1])],
+            ] as $invalid) {
+                raises(UnexpectedValueException::class, static fn () => unserialize($payload($class, $invalid)));
+            }
+        }
+        foreach ([['wrong' => 1], [1 => 1], [0 => 1, 2 => 2]] as $invalidList) {
+            raises(UnexpectedValueException::class, static fn () => unserialize($payload(ListCollection::class, ['items' => $invalidList])));
+        }
+        foreach ([LazyCollection::class, ValueConstraint::class] as $class) {
+            raises(LogicException::class, static fn () => unserialize($payload($class, [])));
+        }
+
+        foreach ([Collection::class, ListCollection::class] as $class) {
+            $reference = 7;
+            $data = ['items' => [&$reference, &$reference]];
+            $restored = unserialize($payload($class, $data));
+            $copy = $restored->toArray();
+            $copy[0] = 9;
+            same($copy, [9, 7]);
+            same($restored->toArray(), [7, 7]);
+
+            // Calling the magic initializer on an already-constructed
+            // object cannot replace either readonly storage property.
+            raises(Error::class, static fn () => $restored->__unserialize(['items' => [9]]));
+            same($restored->toArray(), [7, 7]);
         }
     },
     'deterministic differential tests against native arrays' => static function (): void {

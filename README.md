@@ -63,6 +63,7 @@ See [capability contracts and trait requirements](docs/contracts.md#capability-c
 - Missing keys throw; present null is distinct from absence. `first` and `last` throw on empty collections.
 - Lazy factories must provide a fresh or independently traversable source on every traversal. Use `once` for one-shot input; derived sequences share its single traversal lease. No implicit cache.
 - `toArray` preserves keys; nested collection values and domain objects are not recursively serialized.
+- Native PHP serialization supports unchecked finite collections only. Checked collections and lazy sources cannot be serialized. Restore untrusted data through an application-defined safe format and checked factories, not PHP object deserialization.
 - `reduce` supplies explicit aggregation semantics. No implicit arithmetic coercion or precision policy is imposed.
 
 ## Numeric aggregation

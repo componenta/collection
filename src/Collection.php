@@ -6,6 +6,7 @@ namespace Componenta\Collection;
 
 use ArrayIterator;
 use Componenta\Collection\Internal\Keys;
+use Componenta\Collection\Internal\SerializedItems;
 use Componenta\Collection\Internal\StrictValueIndex;
 use Componenta\Collection\Internal\Callbacks;
 use InvalidArgumentException;
@@ -143,6 +144,37 @@ final readonly class Collection implements
         private array $items,
         public ?ValueConstraint $constraint = null,
     ) {
+    }
+
+    /**
+     * Serialize only an unchecked finite snapshot, not internal state.
+     *
+     * @return array{items: array<TKey, TValue>}
+     * @throws \LogicException If a runtime constraint is attached.
+     */
+    public function __serialize(): array
+    {
+        if ($this->constraint !== null) {
+            throw new \LogicException('A checked collection cannot be serialized.');
+        }
+
+        return ['items' => $this->items];
+    }
+
+    /**
+     * Restore an unchecked snapshot using the ordinary construction path.
+     *
+     * @param array<array-key, mixed> $data
+     * @throws \UnexpectedValueException If the representation is invalid.
+     */
+    public function __unserialize(array $data): void
+    {
+        // PHP does not persist erased generic type parameters. As with
+        // from(), a caller restoring unchecked data owns its static type.
+        /** @var array<TKey, TValue> $items */
+        $items = SerializedItems::read($data);
+        $this->items = self::from($items)->items;
+        $this->constraint = null;
     }
 
     /**

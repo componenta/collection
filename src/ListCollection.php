@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Collection;
 
+use Componenta\Collection\Internal\SerializedItems;
 use OutOfBoundsException;
 use Traversable;
 use Componenta\Collection\Traits\Rejecting;
@@ -129,6 +130,35 @@ final readonly class ListCollection implements
     /** @param Collection<int, TValue> $collection */
     private function __construct(private Collection $collection)
     {
+    }
+
+    /**
+     * @return array{items: list<TValue>}
+     * @throws \LogicException If a runtime constraint is attached.
+     */
+    public function __serialize(): array
+    {
+        if ($this->constraint() !== null) {
+            throw new \LogicException('A checked collection cannot be serialized.');
+        }
+
+        return ['items' => $this->toList()];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     * @throws \UnexpectedValueException If the representation is invalid.
+     */
+    public function __unserialize(array $data): void
+    {
+        $items = SerializedItems::read($data);
+        if (!array_is_list($items)) {
+            throw new \UnexpectedValueException('Invalid serialized list indices.');
+        }
+
+        // Generic value types of unchecked collections are erased.
+        /** @var list<TValue> $items */
+        $this->collection = Collection::from($items);
     }
 
     /**

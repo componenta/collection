@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Collection;
 
+use Componenta\Collection\Internal\NonSerializable;
 use Closure;
 use Componenta\Arrayable\Arrayable;
 use Componenta\Collection\Internal\Keys;
@@ -70,6 +71,8 @@ final readonly class LazyCollection implements
     ValuesAccessible,
     Collectable
 {
+    use NonSerializable;
+
     /** @use Rejecting<TKey, TValue> */
     use Rejecting;
 

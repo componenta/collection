@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Collection;
 
+use Componenta\Collection\Internal\NonSerializable;
 use Closure;
 use InvalidArgumentException;
 
@@ -14,6 +15,8 @@ use InvalidArgumentException;
  */
 final readonly class ValueConstraint
 {
+    use NonSerializable;
+
     /** @param Closure(mixed): bool $predicate */
     private function __construct(
         public string $description,
