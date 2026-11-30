@@ -1111,6 +1111,105 @@ return [
         same(LazyCollection::from($factory)->toList(), [1, 'invalid']);
         same(LazyCollection::once($factory())->toList(), [1, 'invalid']);
     },
+    'set operations snapshot generator reference values at each yield' => static function (): void {
+        $other = static function &(): Generator {
+            $value = 1;
+            yield 'same' => $value;
+            $value = 2;
+            yield 'same' => $value;
+            $value = 3;
+            yield 'same' => $value;
+            $value = 4;
+        };
+        $source = Collection::from(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4]);
+        same($source->intersect($other())->toArray(), ['a' => 1, 'b' => 2, 'c' => 3]);
+        same($source->diff($other())->toArray(), ['d' => 4]);
+        same($source->values()->intersect($other())->toList(), [1, 2, 3]);
+        same($source->values()->diff($other())->toList(), [4]);
+    },
+    'strict membership index agrees with native strict comparison across PHP value types' => static function (): void {
+        $a = new CollectionFixture(1);
+        $b = new CollectionFixture(1);
+        $open = fopen('php://temp', 'r+');
+        $closed = fopen('php://temp', 'r+');
+        if ($open === false || $closed === false) {
+            throw new RuntimeException('Unable to allocate test resources.');
+        }
+        fclose($closed);
+        try {
+            $values = [
+                0, '0', false, null, 0.0, -0.0, 1, '1', 1.0, true,
+                -1, '-1', -1.0, '01', '', "s\0a", 'i1', 'b1', 'n',
+                PHP_INT_MAX, (float) PHP_INT_MAX, PHP_INT_MIN, (float) PHP_INT_MIN,
+                INF, -INF, NAN, NAN, PHP_FLOAT_MIN, 5e-324,
+                1.0000000000000002, 1.0000000000000004, $a, $b, $a, $open, $closed,
+                [1, 2], [1, 2], [2, 1], ['a' => 1, 'b' => 2], ['b' => 2, 'a' => 1],
+                [1], ['1'], [$a], [$b], [NAN], [NAN],
+            ];
+            $keyed = [];
+            foreach ([...$values, ...array_reverse($values)] as $key => $value) {
+                $keyed['k' . $key] = $value;
+            }
+            $expected = [];
+            foreach ($keyed as $key => $value) {
+                if (!in_array($value, $expected, true)) {
+                    $expected[$key] = $value;
+                }
+            }
+            // Scalar NaN is deliberately non-reflexive. Compare retained
+            // keys rather than asserting strict equality on NaN values.
+            $source = Collection::from($keyed);
+            same(array_keys($source->unique()->toArray()), array_keys($expected));
+            same($source->unique()->count(), count($expected));
+
+            $previousPrecision = ini_get('serialize_precision');
+            ini_set('serialize_precision', '1');
+            try {
+                same(array_keys($source->unique()->toArray()), array_keys($expected));
+            } finally {
+                if ($previousPrecision !== false) {
+                    ini_set('serialize_precision', $previousPrecision);
+                }
+            }
+
+            mt_srand(32117);
+            for ($round = 0; $round < 80; ++$round) {
+                $other = [];
+                for ($i = 0, $n = mt_rand(0, 40); $i < $n; ++$i) {
+                    $other[] = $values[mt_rand(0, count($values) - 1)];
+                }
+                $yes = array_filter($keyed, static fn (mixed $value): bool => in_array($value, $other, true));
+                $no = array_filter($keyed, static fn (mixed $value): bool => !in_array($value, $other, true));
+                same(array_keys($source->intersect($other)->toArray()), array_keys($yes));
+                same(array_keys($source->diff($other)->toArray()), array_keys($no));
+            }
+        } finally {
+            fclose($open);
+        }
+    },
+    'strict membership retains object identities from transient generator results' => static function (): void {
+        $keep = new CollectionFixture(1);
+        $released = null;
+        $other = static function () use ($keep, &$released): Generator {
+            $transient = new CollectionFixture(1);
+            $released = WeakReference::create($transient);
+            yield $transient;
+            unset($transient);
+            // The index must retain the actual object, not just its ID.
+            same($released->get() instanceof CollectionFixture, true);
+            yield $keep;
+        };
+        $source = Collection::from(['keep' => $keep, 'other' => new CollectionFixture(1)]);
+        same($source->intersect($other())->toArray(), ['keep' => $keep]);
+        same($released?->get(), null);
+    },
+    'checked lazy sources enforce canonical keys as well as value constraints' => static function (): void {
+        $badKeys = static fn (): Generator => entries([['1', 2]]);
+        $guard = ValueConstraint::ints();
+        raises(InvalidArgumentException::class, static fn () => LazyCollection::from($badKeys, $guard)->toList());
+        raises(InvalidArgumentException::class, static fn () => LazyCollection::once($badKeys(), $guard)->first());
+        same(LazyCollection::from(static fn () => ['01' => 2], $guard)->toArray(), ['01' => 2]);
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

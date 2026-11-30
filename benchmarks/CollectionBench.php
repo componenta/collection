@@ -71,4 +71,35 @@ final class CollectionBench
     {
         ListCollection::ofInts($this->input);
     }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchUniqueNativeScan(): void
+    {
+        $result = [];
+        foreach ($this->input as $key => $value) {
+            if (!in_array($value, $result, true)) {
+                $result[$key] = $value;
+            }
+        }
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchUniqueIndexed(): void
+    {
+        $result = $this->collection->unique();
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchIntersectNativeScan(): void
+    {
+        $other = range(5000, 15000);
+        $result = array_filter($this->input, static fn (int $value): bool => in_array($value, $other, true));
+    }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchIntersectIndexed(): void
+    {
+        $other = range(5000, 15000);
+        $result = $this->collection->intersect($other);
+    }
 }

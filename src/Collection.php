@@ -6,6 +6,7 @@ namespace Componenta\Collection;
 
 use ArrayIterator;
 use Componenta\Collection\Internal\Keys;
+use Componenta\Collection\Internal\StrictValueIndex;
 use Componenta\Collection\Internal\Callbacks;
 use InvalidArgumentException;
 use OutOfBoundsException;
@@ -619,16 +620,19 @@ final readonly class Collection implements
 
     /**
      * Strict value equality; preserves the first occurrence and its key.
-     * Worst case O(n²); use uniqueBy for large collections.
+     * Scalar/object membership is amortized linear overall; arrays and
+     * resources retain native comparison and may require quadratic work.
      *
      * @return static
      */
     #[\NoDiscard]
     public function unique(): static
     {
+        $seen = new StrictValueIndex();
         $items = [];
         foreach ($this->items as $key => $value) {
-            if (!in_array($value, $items, true)) {
+            if (!$seen->contains($value)) {
+                $seen->add($value);
                 $items[$key] = $value;
             }
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Collection\Traits;
 
+use Componenta\Collection\Internal\StrictValueIndex;
+
 /**
  * Set-like value filtering with strict equality; other keys are ignored.
  *
@@ -25,9 +27,12 @@ trait SetOperations
     #[\NoDiscard]
     public function intersect(iterable $other): static
     {
-        $values = iterator_to_array($other, false);
+        $values = new StrictValueIndex();
+        foreach ($other as $value) {
+            $values->add($value);
+        }
 
-        return $this->filter(static fn (mixed $value): bool => in_array($value, $values, true));
+        return $this->filter(static fn (mixed $value): bool => $values->contains($value));
     }
 
     /**
@@ -37,8 +42,11 @@ trait SetOperations
     #[\NoDiscard]
     public function diff(iterable $other): static
     {
-        $values = iterator_to_array($other, false);
+        $values = new StrictValueIndex();
+        foreach ($other as $value) {
+            $values->add($value);
+        }
 
-        return $this->filter(static fn (mixed $value): bool => !in_array($value, $values, true));
+        return $this->filter(static fn (mixed $value): bool => !$values->contains($value));
     }
 }
