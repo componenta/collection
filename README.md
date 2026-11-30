@@ -57,6 +57,26 @@ Type-preserving operations retain the runtime constraint. `map` and `flatMap` de
 - `toArray` preserves keys; nested collection values and domain objects are not recursively serialized.
 - `reduce` supplies explicit aggregation semantics. No implicit arithmetic coercion or precision policy is imposed.
 
+## Numeric aggregation
+
+All three collection classes provide `sum`, `product`, `average`, `min` and `max`. Numeric arithmetic is delegated to [Componenta Number](https://github.com/componenta/number), not reimplemented.
+
+```php
+$numbers = ListCollection::ofInts([1, 2, 3]);
+$numbers->sum();     // 6
+$numbers->product(); // 6
+$numbers->average(); // 2.0
+$numbers->min();     // 1
+$numbers->max();     // 3
+
+$total = $orders->sum(static fn (Order $order): int => $order->amountInCents);
+$largest = $orders->max(static fn (Order $a, Order $b): int => $a->amountInCents <=> $b->amountInCents);
+```
+
+Selectors for sum, product and average receive the value and key. Without a selector, only finite native ints and floats are accepted. The optional comparator on min/max retains the generic element-returning behavior. Lazy sequences aggregate in one pass without materializing intermediate data; use take() for bounded prefixes.
+
+**Development dependency:** Number is not tagged yet. This repository temporarily requires `componenta/number:dev-main` and includes its VCS repository for root development installs. A consuming root project must make that VCS package available and allow the dev version. Before a stable Collection release, replace the development constraint with the first compatible stable Number version.
+
 ## Development
 
 ```bash

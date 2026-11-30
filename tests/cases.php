@@ -9,6 +9,10 @@ use Componenta\Collection\LazyCollection;
 use Componenta\Collection\ListCollection;
 use Componenta\Collection\TypeMismatchException;
 use Componenta\Collection\ValueConstraint;
+use Componenta\Number\Exception\InvalidNumberException;
+use Componenta\Number\Exception\NumberDomainException;
+use Componenta\Number\Exception\NumberOverflowException;
+use Componenta\Number\Exception\NumberResourceLimitException;
 
 final class CollectionFixture
 {
@@ -483,6 +487,115 @@ return [
         same($calls, 8);
         raises(UnderflowException::class, static fn () => ListCollection::from()->min($compare));
         raises(UnderflowException::class, static fn () => Collection::from()->max($compare));
+    },
+    'numeric aggregation delegates exact arithmetic and preserves generic extrema' => static function (): void {
+        $items = ['a' => PHP_INT_MAX, 'b' => 1, 'c' => -1];
+        foreach ([
+            Collection::from($items),
+            ListCollection::from($items),
+            LazyCollection::from(static fn () => $items),
+        ] as $collection) {
+            same($collection->sum(), PHP_INT_MAX);
+            same($collection->product(), -PHP_INT_MAX);
+            same($collection->average(), (float) PHP_INT_MAX / 3.0);
+            same($collection->min(), -1);
+            same($collection->max(), PHP_INT_MAX);
+        }
+
+        foreach ([
+            Collection::from([PHP_FLOAT_MAX, PHP_FLOAT_MAX, -PHP_FLOAT_MAX]),
+            ListCollection::from([PHP_FLOAT_MAX, PHP_FLOAT_MAX, -PHP_FLOAT_MAX]),
+            LazyCollection::from(static fn () => [PHP_FLOAT_MAX, PHP_FLOAT_MAX, -PHP_FLOAT_MAX]),
+        ] as $collection) {
+            same($collection->sum(), PHP_FLOAT_MAX);
+        }
+
+        foreach ([Collection::from(), ListCollection::from(), LazyCollection::from(static fn () => [])] as $empty) {
+            same($empty->sum(), 0);
+            same($empty->product(), 1);
+            raises(NumberDomainException::class, static fn () => $empty->average());
+            raises(NumberDomainException::class, static fn () => $empty->min());
+            raises(NumberDomainException::class, static fn () => $empty->max());
+            raises(UnderflowException::class, static fn () => $empty->min(static fn () => 0));
+            raises(UnderflowException::class, static fn () => $empty->max(static fn () => 0));
+        }
+
+        $first = new CollectionFixture(1);
+        $second = new CollectionFixture(1);
+        $high = new CollectionFixture(3);
+        $compare = static fn (CollectionFixture $a, CollectionFixture $b): int => 7 * ($a->id <=> $b->id);
+        $lazy = LazyCollection::from(static fn () => [$first, $second, $high]);
+        same($lazy->min($compare), $first);
+        same($lazy->max($compare), $high);
+        same($lazy->sum(static fn (CollectionFixture $v): int => $v->id), 5);
+        $nullable = Collection::from([null, 'a', 'b']);
+        same($nullable->min(static fn ($a, $b): int => ($a === null ? 0 : 1) <=> ($b === null ? 0 : 1)), null);
+        same($nullable->max(static fn ($a, $b): int => ($a === null ? 0 : 1) <=> ($b === null ? 0 : 1)), 'a');
+    },
+    'numeric selectors retain keys and lazy aggregates consume a source once' => static function (): void {
+        $items = ['a' => new CollectionFixture(2), 'b' => new CollectionFixture(3)];
+        $selector = static fn (CollectionFixture $v, string $key): int => $v->id + ($key === 'a' ? 1 : 0);
+        $keyed = Collection::from($items);
+        same($keyed->sum($selector), 6);
+        same($keyed->product($selector), 9);
+        same($keyed->average($selector), 3.0);
+        $list = $keyed->values();
+        same($list->sum(static fn (CollectionFixture $v, int $key): int => $v->id + $key), 6);
+        same($list->product(static fn (CollectionFixture $v, int $key): int => $v->id + $key), 8);
+        same($list->average(static fn (CollectionFixture $v, int $key): int => $v->id + $key), 3.0);
+
+        $read = 0;
+        $calls = [];
+        $lazy = LazyCollection::once((static function () use (&$read): Generator {
+            for ($n = 1; ; ++$n) {
+                ++$read;
+                yield 'k' . $n => $n;
+            }
+        })())->take(3);
+        same($lazy->sum(static function (int $value, string $key) use (&$calls): int {
+            $calls[] = [$key, $value];
+            return $value;
+        }), 6);
+        same($read, 3);
+        same($calls, [['k1', 1], ['k2', 2], ['k3', 3]]);
+        raises(LogicException::class, static fn () => $lazy->sum());
+
+        $duplicates = static fn (): Generator => entries([['a', 2], ['a', 3]]);
+        same(LazyCollection::from($duplicates)->product(), 6);
+        same(LazyCollection::from($duplicates)->average(), 2.5);
+        same(LazyCollection::once($duplicates())->min(), 2);
+    },
+    'numeric aggregates propagate Number exceptions and do not coerce selector results' => static function (): void {
+        foreach ([
+            Collection::from([1, '2']),
+            ListCollection::from([1, '2']),
+            LazyCollection::from(static fn () => [1, '2']),
+        ] as $collection) {
+            foreach (['sum', 'product', 'average', 'min', 'max'] as $method) {
+                raises(InvalidNumberException::class, static fn () => $collection->$method());
+            }
+        }
+        foreach ([
+            Collection::from([PHP_INT_MAX, 2]),
+            ListCollection::from([PHP_INT_MAX, 2]),
+            LazyCollection::from(static fn () => [PHP_INT_MAX, 2]),
+        ] as $collection) {
+            raises(NumberOverflowException::class, static fn () => $collection->sum());
+            raises(NumberOverflowException::class, static fn () => $collection->product());
+        }
+        raises(InvalidNumberException::class, static fn () => ListCollection::from([1])->sum(static fn () => '1'));
+        $factors = [...array_fill(0, PHP_INT_SIZE * 8, 3), 0.5];
+        raises(NumberResourceLimitException::class, static fn () => ListCollection::from($factors)->product(maxCoefficientBits: PHP_INT_SIZE * 8));
+        raises(NumberDomainException::class, static fn () => LazyCollection::once([1])->product(maxCoefficientBits: 0));
+        $error = new RuntimeException('selector');
+        $source = LazyCollection::once([1, 2]);
+        try {
+            $source->average(static fn () => throw $error);
+            throw new LogicException('Expected selector exception.');
+        } catch (RuntimeException $e) {
+            same($e, $error);
+        }
+        raises(LogicException::class, static fn () => $source->average());
     },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);

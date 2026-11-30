@@ -6,6 +6,7 @@ namespace Componenta\Collection;
 
 use Closure;
 use Componenta\Collection\Internal\Keys;
+use Componenta\Collection\Internal\Aggregation;
 use Generator;
 use InvalidArgumentException;
 use IteratorAggregate;
@@ -24,6 +25,9 @@ use UnderflowException;
  */
 final readonly class LazyCollection implements IteratorAggregate
 {
+    /** @use Aggregation<TKey, TValue> */
+    use Aggregation;
+
     /**
      * @param Closure(): iterable<TKey, TValue> $factory
      * @param ValueConstraint<TValue>|null $constraint

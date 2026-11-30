@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Collection;
 
+use Componenta\Collection\Internal\Aggregation;
 use OutOfBoundsException;
 use Traversable;
 
@@ -15,6 +16,9 @@ use Traversable;
  */
 final readonly class ListCollection implements CollectionInterface
 {
+    /** @use Aggregation<int, TValue> */
+    use Aggregation;
+
     /** @param Collection<int, TValue> $collection */
     private function __construct(private Collection $collection)
     {
@@ -195,24 +199,6 @@ final readonly class ListCollection implements CollectionInterface
     public function last(): mixed
     {
         return $this->collection->last();
-    }
-
-    /**
-     * @param callable(TValue, TValue): int $compare
-     * @return TValue
-     */
-    public function min(callable $compare): mixed
-    {
-        return $this->collection->min($compare);
-    }
-
-    /**
-     * @param callable(TValue, TValue): int $compare
-     * @return TValue
-     */
-    public function max(callable $compare): mixed
-    {
-        return $this->collection->max($compare);
     }
 
     public function contains(mixed $value): bool

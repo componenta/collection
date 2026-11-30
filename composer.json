@@ -5,7 +5,8 @@
     "license": "MIT",
     "require": {
         "php": "^8.5",
-        "componenta/arrayable": "^1.0"
+        "componenta/arrayable": "^1.0",
+        "componenta/number": "dev-main"
     },
     "require-dev": {
         "pestphp/pest": "^4.0",
@@ -30,5 +31,11 @@
         "mutate": "@php vendor/bin/pest --mutate --everything --min=90",
         "bench": "@php vendor/bin/phpbench run --report=aggregate",
         "test:standalone": "@php tests/verify.php"
-    }
+    },
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/componenta/number"
+        }
+    ]
 }

@@ -6,6 +6,7 @@ namespace Componenta\Collection;
 
 use ArrayIterator;
 use Componenta\Collection\Internal\Keys;
+use Componenta\Collection\Internal\Aggregation;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use Traversable;
@@ -20,6 +21,9 @@ use UnderflowException;
  */
 final readonly class Collection implements CollectionInterface
 {
+    /** @use Aggregation<TKey, TValue> */
+    use Aggregation;
+
     /**
      * Only trusted internal arrays reach this constructor.
      *
@@ -221,54 +225,6 @@ final readonly class Collection implements CollectionInterface
         return $key === null ? throw new UnderflowException('Empty collection.') : $this->items[$key];
     }
 
-
-    /**
-     * Return the first minimum according to the supplied comparator.
-     *
-     * @param callable(TValue, TValue): int $compare
-     * @return TValue
-     */
-    public function min(callable $compare): mixed
-    {
-        $best = $this->first();
-        $first = true;
-        foreach ($this->items as $value) {
-            if ($first) {
-                $first = false;
-                continue;
-            }
-
-            if ($compare($value, $best) < 0) {
-                $best = $value;
-            }
-        }
-
-        return $best;
-    }
-
-    /**
-     * Return the first maximum according to the supplied comparator.
-     *
-     * @param callable(TValue, TValue): int $compare
-     * @return TValue
-     */
-    public function max(callable $compare): mixed
-    {
-        $best = $this->first();
-        $first = true;
-        foreach ($this->items as $value) {
-            if ($first) {
-                $first = false;
-                continue;
-            }
-
-            if ($compare($value, $best) > 0) {
-                $best = $value;
-            }
-        }
-
-        return $best;
-    }
 
     public function contains(mixed $value): bool
     {

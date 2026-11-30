@@ -27,6 +27,13 @@ function checkTypes(): void
     assertType('Componenta\Collection\ListCollection<int>', $ints);
     assertType('int', $ints->filter(static fn (int $n): bool => $n > 1)->first());
 
+    assertType('float|int', $ints->sum());
+    assertType('float', $ints->average());
+    assertType('float|int', $ints->min());
+    assertType('Componenta\Collection\Tests\Types\User', $users->max(static fn (User $a, User $b): int => $a->name <=> $b->name));
+    assertType('float|int', $users->sum(static fn (User $u): int => strlen($u->name)));
+    assertType('float', $ints->lazy()->average());
+
     $keyed = Collection::from(['first' => new User('Ada')]);
     assertType('Componenta\Collection\Tests\Types\User', $keyed->first());
     $lazy = $users->lazy()->map(static fn (User $u): string => $u->name);

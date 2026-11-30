@@ -11,7 +11,8 @@ Input is consumed once and copied at the top level. Iterators are independent. R
 | first / last | Throw UnderflowException when empty | Same |
 | find / findKey | First match; find throws on absence, findKey returns null | Same |
 | contains | Strict identity/value comparison (===) | Same |
-| min / max | First extremum by explicit comparator; throw on empty | Same |
+| min / max | Exact numeric ordering without comparator; generic first extremum with comparator | Same |
+| sum / product / average | NumericAggregate over values or an optional numeric selector | Same |
 | some / every / none | Short-circuit; empty: false / true / true | Same |
 | with | Replace or insert by key | Replace existing index only |
 | withAdded / withAddedAll | Use explicit key with / concat | Append one / many |
@@ -48,10 +49,14 @@ Runtime constraints are strict native predicates: an int is not a float, a funct
 
 The factory is invoked on the first pull of each iterator, not when constructing a pipeline. The repeatable factory must provide independent traversal. A one-shot source may be traversed only once, including after abandonment or error; even derived pipelines share the lease. The lease releases its stored source on acquisition; an abandoned active iterator releases the source when it is destroyed unless another owner retains it. take(0) does not acquire it. take(n) does not request item n+1. Operations retain keys until values() or flatMap() reindexes. Duplicate keys can be traversed, but collecting into a keyed collection rejects them; list materialization preserves all values. Noncanonical keys are rejected during traversal. A checked lazy sequence validates at its input or mapTo stage; checked materialization validates again to establish the finite collection invariant.
 
-Supported lazy operations: map, mapTo, flatMap, filter, reject, take, skip, values, first, find, some, every, none, reduce, each, collect, collectList, toArray, toList. No count, random access, sort or unbounded caching. Use take before materializing potentially infinite sources. Source and callback exceptions propagate.
+Supported lazy operations: map, mapTo, flatMap, filter, reject, take, skip, values, first, find, some, every, none, reduce, each, sum, product, average, min, max, collect, collectList, toArray, toList. No count, random access, sort or unbounded caching. Use take before materializing potentially infinite sources. Source and callback exceptions propagate.
 
 ## Complexity
 
 Eager lookup is amortized O(1), traversal and ordinary transformations O(n), stable sorting O(n log n), uniqueBy and grouping amortized O(n) plus callback costs. Strict equality over arbitrary values makes unique O(n²) worst-case and intersect/diff O(n*m). Structural updates copy PHP arrays when modified; use withAddedAll or concat rather than repeated per-item immutable appends. Lazy map/filter/take retain no full result, with memory bounded by the source, callbacks and pipeline depth. Materialization uses O(n) memory.
 
-Numeric sums/averages, mutable collections, sets, queues, stacks, memoization and domain-specific collection subclasses are intentionally outside the initial implementation. Use reduce with an explicit arithmetic policy until a dedicated numeric integration is designed.
+Mutable collections, sets, queues, stacks, memoization and domain-specific collection subclasses remain outside the initial implementation.
+
+## Numeric aggregation
+
+All arithmetic and numeric comparison delegate to Componenta Number's NumericAggregate. The optional selector on sum, product and average receives (value, key) once per item and must return a finite native int or float. Without a selector, values are passed as-is. The aggregate rejects invalid numbers rather than coercing or skipping them. Empty sum and product return integer 0 and 1; empty average, min and max without a comparator throw NumberDomainException. An explicit comparator on min/max accepts arbitrary element types and returns the first tied original element; empty comparator-based extrema throw UnderflowException as before. Product accepts the Number coefficient budget as an optional second argument; resource and arithmetic exceptions propagate unchanged. Lazy aggregation consumes the source once and never requires a materialized collection. For unbounded sources, bound traversal explicitly.
