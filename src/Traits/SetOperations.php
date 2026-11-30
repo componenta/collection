@@ -54,14 +54,18 @@ trait SetOperations
                 $snapshot[] = $value;
             }
 
-            return $this->filter(static fn (mixed $value): bool => in_array($value, $snapshot, true) !== $exclude);
+            $predicate = static fn (mixed $value): bool => in_array($value, $snapshot, true) !== $exclude;
+        } else {
+            $index = new StrictValueIndex();
+            foreach ($other as $value) {
+                $index->add($value);
+            }
+
+            $predicate = static fn (mixed $value): bool => $index->contains($value) !== $exclude;
         }
 
-        $index = new StrictValueIndex();
-        foreach ($other as $value) {
-            $index->add($value);
-        }
-
-        return $this->filter(static fn (mixed $value): bool => $index->contains($value) !== $exclude);
+        // Dispatch through the receiver exactly once, regardless of the
+        // membership strategy. Custom filters may have observable effects.
+        return $this->filter($predicate);
     }
 }

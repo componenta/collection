@@ -1305,10 +1305,14 @@ return [
             same($collection->values()->unique()->toList(), [1, 2]);
         }
     },
-    'set operation traits snapshot short reference arrays before invoking custom filters' => static function (): void {
+    'set operation traits snapshot input and invoke custom filters exactly once' => static function (): void {
         $reference = 1;
+        $calls = 0;
         $other = ['a' => &$reference, 'b' => 3];
-        $custom = new class ([1, 2, 3], static function () use (&$reference): void { $reference = 2; }) implements \Componenta\Collection\SetOperable {
+        $custom = new class ([1, 2, 3], static function () use (&$reference, &$calls): void {
+            ++$calls;
+            $reference = 2;
+        }) implements \Componenta\Collection\SetOperable {
             use \Componenta\Collection\Traits\SetOperations;
 
             public function __construct(public array $items, private Closure $beforeFilter)
@@ -1323,15 +1327,51 @@ return [
         };
         same($custom->intersect($other)->items, [1, 3]);
         same($reference, 2);
+        same($calls, 1);
         $reference = 1;
         same($custom->diff($other)->items, [2]);
         same($reference, 2);
+        same($calls, 2);
 
         $reference = 1;
         $large = [...array_fill(0, 16, 9), &$reference, 3];
         same($custom->intersect($large)->items, [1, 3]);
+        same($calls, 3);
         $reference = 1;
         same($custom->diff($large)->items, [2]);
+        same($calls, 4);
+
+        $reference = 1;
+        $reads = 0;
+        $generator = static function () use (&$reads, &$reference, &$calls): Generator {
+            ++$reads;
+            yield $reference;
+            same($calls, 4);
+            ++$reads;
+            yield 3;
+        };
+        same($custom->intersect($generator())->items, [1, 3]);
+        same($reads, 2);
+        same($calls, 5);
+
+        $error = new RuntimeException('membership source failed');
+        $broken = static function () use ($error): Generator {
+            yield 1;
+            throw $error;
+        };
+        foreach ([
+            static fn () => $custom->intersect($broken()),
+            static fn () => $custom->diff($broken()),
+        ] as $action) {
+            try {
+                $action();
+                throw new LogicException('Expected source exception');
+            } catch (RuntimeException $caught) {
+                same($caught, $error);
+            }
+            same($calls, 5);
+        }
+        same($custom->items, [1, 2, 3]);
     },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
