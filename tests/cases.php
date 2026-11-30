@@ -1373,6 +1373,32 @@ return [
         }
         same($custom->items, [1, 2, 3]);
     },
+    'strict membership preserves sparse native integers at signed and hash boundaries' => static function (): void {
+        $strides = [1, 65536];
+        if (PHP_INT_SIZE === 8) {
+            $strides[] = 1 << 32;
+            $strides[] = (1 << 32) + 1;
+        }
+        foreach ($strides as $stride) {
+            $integers = [PHP_INT_MIN, PHP_INT_MAX, 0];
+            for ($i = 1; $i <= 256; ++$i) {
+                $integers[] = $i * $stride;
+                $integers[] = -$i * $stride;
+            }
+            $items = [...$integers, ...array_reverse($integers)];
+            $source = ListCollection::ofInts($items);
+            $expected = [];
+            foreach ($items as $value) {
+                if (!in_array($value, $expected, true)) {
+                    $expected[] = $value;
+                }
+            }
+            same($source->unique()->toList(), $expected);
+            $other = array_slice($integers, 0, 100);
+            same($source->intersect($other)->toList(), array_values(array_filter($items, static fn (int $value): bool => in_array($value, $other, true))));
+            same($source->diff($other)->toList(), array_values(array_filter($items, static fn (int $value): bool => !in_array($value, $other, true))));
+        }
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

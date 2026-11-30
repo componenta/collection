@@ -122,4 +122,13 @@ final class CollectionBench
     {
         $result = $this->collection->intersect(range(1, 8));
     }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchUniqueSparseIntegers(): void
+    {
+        // Distinct values with identical low 16 bits exercise native
+        // hash-table collisions rather than the dense integer fast path.
+        $input = array_map(static fn (int $n): int => $n * 65536, $this->input);
+        $result = ListCollection::from($input)->unique();
+    }
 }
