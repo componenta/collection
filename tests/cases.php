@@ -1076,6 +1076,41 @@ return [
             same($entries, [['a', 2], ['b', 3]]);
         }
     },
+    'list construction exposes canonical indices through all access paths' => static function (): void {
+        $input = ['first' => 10, 8 => 20, -3 => 30];
+        foreach ([ListCollection::from($input), ListCollection::ofInts($input)] as $list) {
+            same(iterator_to_array($list), [10, 20, 30]);
+            same($list->toArray(), [10, 20, 30]);
+            same($list->keys()->toList(), [0, 1, 2]);
+            same($list->toCollection()->toArray(), [10, 20, 30]);
+            same($list->get(0), 10);
+            same($list->get(1), 20);
+            same($list->has(8), false);
+            same($list->has(-3), false);
+            same($list->withAdded(40)->toArray(), [10, 20, 30, 40]);
+        }
+    },
+    'lazy checked factories validate mixed values only when traversed' => static function (): void {
+        $checks = 0;
+        $constraint = ValueConstraint::matching('int', static function (mixed $value) use (&$checks): bool {
+            ++$checks;
+            return is_int($value);
+        });
+        $factory = static fn (): Generator => entries([['a', 1], ['b', 'invalid']]);
+        $lazy = LazyCollection::from($factory, $constraint);
+        same($checks, 0);
+        same($lazy->take(1)->toArray(), ['a' => 1]);
+        same($checks, 1);
+        raises(TypeMismatchException::class, static fn () => $lazy->toArray());
+        same($checks, 3);
+        $once = LazyCollection::once($factory(), $constraint);
+        same($checks, 3);
+        raises(TypeMismatchException::class, static fn () => $once->toList());
+        same($checks, 5);
+        raises(LogicException::class, static fn () => $once->toList());
+        same(LazyCollection::from($factory)->toList(), [1, 'invalid']);
+        same(LazyCollection::once($factory())->toList(), [1, 'invalid']);
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

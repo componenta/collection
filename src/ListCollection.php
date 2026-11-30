@@ -164,7 +164,7 @@ final readonly class ListCollection implements
     }
 
     /**
-     * @param iterable<mixed, string> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<string>
      */
     public static function ofStrings(iterable $items = []): self
@@ -173,7 +173,7 @@ final readonly class ListCollection implements
     }
 
     /**
-     * @param iterable<mixed, int> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<int>
      */
     public static function ofInts(iterable $items = []): self
@@ -182,7 +182,7 @@ final readonly class ListCollection implements
     }
 
     /**
-     * @param iterable<mixed, float> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<float>
      */
     public static function ofFloats(iterable $items = []): self
@@ -191,7 +191,7 @@ final readonly class ListCollection implements
     }
 
     /**
-     * @param iterable<mixed, bool> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<bool>
      */
     public static function ofBools(iterable $items = []): self
@@ -200,7 +200,7 @@ final readonly class ListCollection implements
     }
 
     /**
-     * @param iterable<mixed, array<array-key, mixed>> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<array<array-key, mixed>>
      */
     public static function ofArrays(iterable $items = []): self
@@ -209,7 +209,7 @@ final readonly class ListCollection implements
     }
 
     /**
-     * @param iterable<mixed, object> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<object>
      */
     public static function ofObjects(iterable $items = []): self

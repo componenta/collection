@@ -103,3 +103,20 @@ function listAcceptsArbitraryInputKeys(): void
 {
     appendArbitraryInputKeys(ListCollection::ofInts([1, 2]));
 }
+
+
+/** @param iterable<string, mixed> $raw */
+function checkLazyGuardInference(iterable $raw): void
+{
+    $from = \Componenta\Collection\LazyCollection::from(static fn (): iterable => $raw, ValueConstraint::ints());
+    assertType('Componenta\Collection\LazyCollection<string, int>', $from);
+    assertType('int', $from->first());
+    $once = \Componenta\Collection\LazyCollection::once($raw, ValueConstraint::strings());
+    assertType('Componenta\Collection\LazyCollection<string, string>', $once);
+    assertType('string', $once->first());
+    $plain = \Componenta\Collection\LazyCollection::from(static fn (): iterable => $raw);
+    assertType('Componenta\Collection\LazyCollection<string, mixed>', $plain);
+    assertType('Componenta\Collection\LazyCollection<string, mixed>', \Componenta\Collection\LazyCollection::once($raw));
+    assertType('Componenta\Collection\Collection<string, int>', Collection::ofInts($raw));
+    assertType('Componenta\Collection\ListCollection<string>', ListCollection::ofStrings($raw));
+}

@@ -206,7 +206,7 @@ final readonly class Collection implements
 
     /**
      * @template K of array-key
-     * @param iterable<K, string> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, string>
      */
     public static function ofStrings(iterable $items = []): self
@@ -216,7 +216,7 @@ final readonly class Collection implements
 
     /**
      * @template K of array-key
-     * @param iterable<K, int> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, int>
      */
     public static function ofInts(iterable $items = []): self
@@ -226,7 +226,7 @@ final readonly class Collection implements
 
     /**
      * @template K of array-key
-     * @param iterable<K, float> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, float>
      */
     public static function ofFloats(iterable $items = []): self
@@ -236,7 +236,7 @@ final readonly class Collection implements
 
     /**
      * @template K of array-key
-     * @param iterable<K, bool> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, bool>
      */
     public static function ofBools(iterable $items = []): self
@@ -246,7 +246,7 @@ final readonly class Collection implements
 
     /**
      * @template K of array-key
-     * @param iterable<K, array<array-key, mixed>> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, array<array-key, mixed>>
      */
     public static function ofArrays(iterable $items = []): self
@@ -256,7 +256,7 @@ final readonly class Collection implements
 
     /**
      * @template K of array-key
-     * @param iterable<K, object> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, object>
      */
     public static function ofObjects(iterable $items = []): self

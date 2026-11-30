@@ -115,21 +115,33 @@ final readonly class LazyCollection implements
      *
      * @template K of array-key
      * @template V
+     * @template C = mixed
      * @param callable(): iterable<K, V> $factory
-     * @param ValueConstraint<V>|null $constraint
-     * @return self<K, V>
+     * @param ValueConstraint<C>|null $constraint
+     * @return ($constraint is null ? self<K, V> : self<K, C>)
      */
     public static function from(callable $factory, ?ValueConstraint $constraint = null): self
     {
-        $source = static function () use ($factory, $constraint): iterable {
+        if ($constraint === null) {
+            $source = static function () use ($factory): iterable {
+                foreach (Callbacks::source($factory) as $key => $value) {
+                    Keys::check($key);
+                    yield $key => $value;
+                }
+            };
+
+            return new self($source, null);
+        }
+
+        $checked = static function () use ($factory, $constraint): iterable {
             foreach (Callbacks::source($factory) as $key => $value) {
                 Keys::check($key);
-                $constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
+                $constraint->check($value);
                 yield $key => $value;
             }
         };
 
-        return new self($source, $constraint);
+        return new self($checked, $constraint);
     }
 
     /**
@@ -152,9 +164,10 @@ final readonly class LazyCollection implements
      *
      * @template K of array-key
      * @template V
+     * @template C = mixed
      * @param iterable<K, V> $source
-     * @param ValueConstraint<V>|null $constraint
-     * @return self<K, V>
+     * @param ValueConstraint<C>|null $constraint
+     * @return ($constraint is null ? self<K, V> : self<K, C>)
      */
     public static function once(iterable $source, ?ValueConstraint $constraint = null): self
     {
