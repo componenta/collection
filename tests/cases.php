@@ -888,6 +888,19 @@ return [
             same(iterator_to_array($source, false), [1, 2]);
         }
     },
+    'runtime guards determine the output type independently of untyped input' => static function (): void {
+        $typed = Collection::checked(ValueConstraint::ints(), ['a' => 2, 'b' => 3]);
+        same($typed->toArray(), ['a' => 2, 'b' => 3]);
+        $object = new CollectionFixture(1);
+        same(ListCollection::of(CollectionFixture::class, ['id' => $object])->toList(), [$object]);
+        raises(TypeMismatchException::class, static fn () => Collection::of(CollectionFixture::class, ['id' => 1]));
+        raises(TypeMismatchException::class, static fn () => ListCollection::checked(ValueConstraint::ints(), ['1']));
+        $mapper = static fn (mixed $value): mixed => $value;
+        foreach ([$typed, $typed->values(), $typed->lazy()] as $source) {
+            same($source->mapTo(ValueConstraint::ints(), $mapper)->toList(), [2, 3]);
+            raises(TypeMismatchException::class, static fn () => $source->mapTo(ValueConstraint::strings(), $mapper)->toList());
+        }
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

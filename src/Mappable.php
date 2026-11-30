@@ -23,7 +23,7 @@ interface Mappable
     /**
      * @template R
      * @param ValueConstraint<R> $constraint
-     * @param callable(TValue, TKey): R $mapper
+     * @param callable(TValue, TKey): mixed $mapper
      * @return Mappable<TKey, R>&\Traversable<TKey, R>
      * @throws TypeMismatchException If a value violates a runtime constraint.
      */

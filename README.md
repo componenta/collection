@@ -44,7 +44,7 @@ $firstHundred = LazyCollection::from(
 
 Factories `from`, `of` (class/interface/enum), `checked`, `ofStrings`, `ofInts`, `ofFloats`, `ofBools`, `ofArrays`, `ofObjects` are available on eager collections. `ValueConstraint::nullable()` permits null; `matching()` accepts a pure stable predicate and does not claim a narrower generic type.
 
-Type-preserving operations retain the runtime constraint. `map` and `flatMap` deliberately remove it; `mapTo` installs and checks a new constraint. An unchecked generic is not a runtime guarantee.
+Use checked() or of() at a validation boundary for values of unknown type: the guard determines the generic output. Type-preserving operations retain the runtime constraint. `map` and `flatMap` deliberately remove it; `mapTo` installs and checks a new constraint. An unchecked generic is not a runtime guarantee.
 
 ## Composable contracts
 

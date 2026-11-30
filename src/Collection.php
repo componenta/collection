@@ -166,7 +166,7 @@ final readonly class Collection implements
      * @template K of array-key
      * @template V
      * @param ValueConstraint<V> $constraint
-     * @param iterable<K, V> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, V>
      */
     public static function checked(ValueConstraint $constraint, iterable $items = []): self
@@ -175,7 +175,7 @@ final readonly class Collection implements
         foreach ($items as $key => $value) {
             Keys::check($key);
             Keys::absent($result, $key);
-            $constraint->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
+            $constraint->check($value);
             $result[$key] = $value;
         }
 
@@ -186,7 +186,7 @@ final readonly class Collection implements
      * @template K of array-key
      * @template V of object
      * @param class-string<V> $class
-     * @param iterable<K, V> $items
+     * @param iterable<K, mixed> $items
      * @return self<K, V>
      */
     public static function of(string $class, iterable $items = []): self
@@ -386,7 +386,7 @@ final readonly class Collection implements
     /**
      * @template R
      * @param ValueConstraint<R> $constraint
-     * @param callable(TValue, TKey): R $mapper
+     * @param callable(TValue, TKey): mixed $mapper
      * @return self<TKey, R>
      */
     #[\NoDiscard]
@@ -395,7 +395,7 @@ final readonly class Collection implements
         $items = [];
         foreach ($this->items as $key => $value) {
             $mapped = $mapper($value, $key);
-            $constraint->check($mapped); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
+            $constraint->check($mapped);
             $items[$key] = $mapped;
         }
 

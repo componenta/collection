@@ -177,7 +177,7 @@ final readonly class LazyCollection implements
     /**
      * @template R
      * @param ValueConstraint<R> $constraint
-     * @param callable(TValue, TKey): R $mapper
+     * @param callable(TValue, TKey): mixed $mapper
      * @return self<TKey, R>
      */
     #[\NoDiscard]
@@ -186,7 +186,7 @@ final readonly class LazyCollection implements
         return new self(function () use ($mapper, $constraint): iterable {
             foreach ($this as $key => $value) {
                 $mapped = $mapper($value, $key);
-                $constraint->check($mapped); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
+                $constraint->check($mapped);
                 yield $key => $mapped;
             }
         }, $constraint);

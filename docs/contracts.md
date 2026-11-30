@@ -43,7 +43,7 @@ Array keys must be integers or strings whose representation is preserved by PHP 
 
 The read-only interface intentionally excludes transformation methods; clients requiring only traversal should accept iterable or the minimal interface. Concrete classes are final; domain collections should use composition.
 
-Runtime constraints are strict native predicates: an int is not a float, a function-name string is still a string. Class constraints accept subclasses and interface implementations, including enums. A custom predicate must be pure and stable; a predicate returning a non-boolean value is rejected. The constraint cannot guarantee deep immutability or arbitrary stateful domain invariants. Selection/sorting preserve guards; mapping changes them explicitly. Serialization of closures is not supported.
+Runtime constraints are strict native predicates: an int is not a float, a function-name string is still a string. Class constraints accept subclasses and interface implementations, including enums. The generic result of checked(), of() and mapTo() is determined by the runtime guard, not by the untrusted input or mapper's declared return type; they accept mixed input values and validate them before publishing a result. A custom predicate must be pure and stable; a predicate returning a non-boolean value is rejected. The constraint cannot guarantee deep immutability or arbitrary stateful domain invariants. Selection/sorting preserve guards; mapping changes them explicitly. Serialization of closures is not supported.
 
 ## Capability contracts
 

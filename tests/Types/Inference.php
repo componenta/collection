@@ -70,3 +70,33 @@ function valueSearchCapability(\Componenta\Collection\Searchable $source): void
 {
     assertType('Componenta\Collection\Tests\Types\User', $source->find(static fn (User $user): bool => $user->name === 'Ada'));
 }
+
+
+/**
+ * @param iterable<string, mixed> $raw
+ */
+function guardedBoundary(iterable $raw): void
+{
+    $checked = Collection::checked(ValueConstraint::ints(), $raw);
+    assertType('Componenta\Collection\Collection<string, int>', $checked);
+    assertType('int', $checked->first());
+    $users = ListCollection::of(User::class, $raw);
+    assertType('Componenta\Collection\ListCollection<Componenta\Collection\Tests\Types\User>', $users);
+    assertType('Componenta\Collection\Tests\Types\User', $users->first());
+    assertType('Componenta\Collection\ListCollection<int>', ListCollection::checked(ValueConstraint::ints(), $raw));
+    $convert = static fn (mixed $value): mixed => $value;
+    assertType('Componenta\Collection\Collection<string, string>', $checked->mapTo(ValueConstraint::strings(), $convert));
+    assertType('Componenta\Collection\ListCollection<string>', $users->mapTo(ValueConstraint::strings(), $convert));
+    assertType('Componenta\Collection\LazyCollection<string, string>', $checked->lazy()->mapTo(ValueConstraint::strings(), $convert));
+}
+
+/** @param \Componenta\Collection\Concatenable<mixed, int> $target */
+function appendArbitraryInputKeys(\Componenta\Collection\Concatenable $target): void
+{
+    $target->concat(['a' => 1, 'b' => 2]);
+}
+
+function listAcceptsArbitraryInputKeys(): void
+{
+    appendArbitraryInputKeys(ListCollection::ofInts([1, 2]));
+}

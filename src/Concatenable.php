@@ -7,13 +7,13 @@ namespace Componenta\Collection;
 /**
  * Append entries in traversal order, respecting the receiver's key semantics.
  *
- * @template TKey of array-key
+ * @template TInputKey
  * @template TValue
  */
 interface Concatenable
 {
     /**
-     * @param iterable<TKey, TValue> $other
+     * @param iterable<TInputKey, TValue> $other
      * @return static
      * @throws TypeMismatchException If a value violates a runtime constraint.
      */

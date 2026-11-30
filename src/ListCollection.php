@@ -46,7 +46,7 @@ use Componenta\Collection\Traits\Extremizing;
  * @implements IndexAccessible<TValue>
  * @implements IndexUpdatable<TValue>
  * @implements Appendable<TValue>
- * @implements Concatenable<int, TValue>
+ * @implements Concatenable<mixed, TValue>
  * @implements ListConvertible<TValue>
  * @implements KeysAccessible<int>
  * @implements ValuesAccessible<TValue>
@@ -144,7 +144,7 @@ final readonly class ListCollection implements
     /**
      * @template V
      * @param ValueConstraint<V> $constraint
-     * @param iterable<mixed, V> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<V>
      */
     public static function checked(ValueConstraint $constraint, iterable $items = []): self
@@ -155,7 +155,7 @@ final readonly class ListCollection implements
     /**
      * @template V of object
      * @param class-string<V> $class
-     * @param iterable<mixed, V> $items
+     * @param iterable<mixed, mixed> $items
      * @return self<V>
      */
     public static function of(string $class, iterable $items = []): self
@@ -371,7 +371,7 @@ final readonly class ListCollection implements
     /**
      * @template R
      * @param ValueConstraint<R> $constraint
-     * @param callable(TValue, int): R $mapper
+     * @param callable(TValue, int): mixed $mapper
      * @return self<R>
      */
     #[\NoDiscard]
