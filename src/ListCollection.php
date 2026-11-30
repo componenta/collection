@@ -197,6 +197,24 @@ final readonly class ListCollection implements CollectionInterface
         return $this->collection->last();
     }
 
+    /**
+     * @param callable(TValue, TValue): int $compare
+     * @return TValue
+     */
+    public function min(callable $compare): mixed
+    {
+        return $this->collection->min($compare);
+    }
+
+    /**
+     * @param callable(TValue, TValue): int $compare
+     * @return TValue
+     */
+    public function max(callable $compare): mixed
+    {
+        return $this->collection->max($compare);
+    }
+
     public function contains(mixed $value): bool
     {
         return $this->collection->contains($value);

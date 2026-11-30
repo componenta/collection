@@ -449,6 +449,41 @@ return [
         }
         same($c->toArray(), [1, 2]);
     },
+    'one-shot source releases owned generators after early termination' => static function (): void {
+        $closed = false;
+        $sequence = LazyCollection::once((static function () use (&$closed): Generator {
+            try {
+                yield 1;
+                yield 2;
+            } finally {
+                $closed = true;
+            }
+        })());
+        same($sequence->take(1)->toList(), [1]);
+        same($closed, true);
+        raises(LogicException::class, static fn () => $sequence->first());
+    },
+    'extrema are stable, linear, explicit and reject empty inputs' => static function (): void {
+        $first = new CollectionFixture(1);
+        $second = new CollectionFixture(1);
+        $largest = new CollectionFixture(3);
+        $list = ListCollection::of(CollectionFixture::class, [$largest, $first, $second]);
+        $calls = 0;
+        $compare = static function (CollectionFixture $a, CollectionFixture $b) use (&$calls): int {
+            ++$calls;
+            return $a->id <=> $b->id;
+        };
+        same($list->min($compare), $first);
+        same($list->max($compare), $largest);
+        same($calls, 4);
+        same($list->toCollection()->min($compare), $first);
+        same($list->toCollection()->max($compare), $largest);
+        same(ListCollection::from([$first])->max($compare), $first);
+        same(ListCollection::from([$first])->min($compare), $first);
+        same($calls, 8);
+        raises(UnderflowException::class, static fn () => ListCollection::from()->min($compare));
+        raises(UnderflowException::class, static fn () => Collection::from()->max($compare));
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

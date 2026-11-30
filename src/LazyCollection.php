@@ -61,15 +61,15 @@ final readonly class LazyCollection implements IteratorAggregate
      */
     public static function once(iterable $source, ?ValueConstraint $constraint = null): self
     {
-        $started = false;
-
-        return self::from(static function () use ($source, &$started): iterable {
-            if ($started) {
+        return self::from(static function () use (&$source): iterable {
+            if ($source === null) {
                 throw new LogicException('This source can only be traversed once.');
             }
 
-            $started = true;
-            return $source;
+            $current = $source;
+            $source = null;
+
+            return $current;
         }, $constraint);
     }
 

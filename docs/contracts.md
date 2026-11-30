@@ -11,6 +11,7 @@ Input is consumed once and copied at the top level. Iterators are independent. R
 | first / last | Throw UnderflowException when empty | Same |
 | find / findKey | First match; find throws on absence, findKey returns null | Same |
 | contains | Strict identity/value comparison (===) | Same |
+| min / max | First extremum by explicit comparator; throw on empty | Same |
 | some / every / none | Short-circuit; empty: false / true / true | Same |
 | with | Replace or insert by key | Replace existing index only |
 | withAdded / withAddedAll | Use explicit key with / concat | Append one / many |
@@ -45,7 +46,7 @@ Runtime constraints are strict native predicates: an int is not a float, a funct
 
 ## Lazy collections
 
-The factory is invoked on the first pull of each iterator, not when constructing a pipeline. The repeatable factory must provide independent traversal. A one-shot source may be traversed only once, including after abandonment or error; even derived pipelines share the lease. take(0) does not acquire it. take(n) does not request item n+1. Operations retain keys until values() or flatMap() reindexes. Duplicate keys can be traversed, but collecting into a keyed collection rejects them; list materialization preserves all values. Noncanonical keys are rejected during traversal. A checked lazy sequence validates at its input or mapTo stage; checked materialization validates again to establish the finite collection invariant.
+The factory is invoked on the first pull of each iterator, not when constructing a pipeline. The repeatable factory must provide independent traversal. A one-shot source may be traversed only once, including after abandonment or error; even derived pipelines share the lease. The lease releases its stored source on acquisition; an abandoned active iterator releases the source when it is destroyed unless another owner retains it. take(0) does not acquire it. take(n) does not request item n+1. Operations retain keys until values() or flatMap() reindexes. Duplicate keys can be traversed, but collecting into a keyed collection rejects them; list materialization preserves all values. Noncanonical keys are rejected during traversal. A checked lazy sequence validates at its input or mapTo stage; checked materialization validates again to establish the finite collection invariant.
 
 Supported lazy operations: map, mapTo, flatMap, filter, reject, take, skip, values, first, find, some, every, none, reduce, each, collect, collectList, toArray, toList. No count, random access, sort or unbounded caching. Use take before materializing potentially infinite sources. Source and callback exceptions propagate.
 
