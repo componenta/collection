@@ -46,6 +46,14 @@ Factories `from`, `of` (class/interface/enum), `checked`, `ofStrings`, `ofInts`,
 
 Type-preserving operations retain the runtime constraint. `map` and `flatMap` deliberately remove it; `mapTo` installs and checks a new constraint. An unchecked generic is not a runtime guarantee.
 
+## Composable contracts
+
+Depend on the smallest capability your code needs, such as Rejectable, Searchable, Mappable or NumericAggregatable, instead of requiring a concrete collection or enlarging CollectionInterface. Built-in collections explicitly implement supported capabilities; finite and lazy capabilities differ.
+
+Reusable implementations are available in Componenta\Collection\Traits. For example Rejecting uses the receiver's filter operation; Reducing uses a protected iterable traversal hook. A third-party collection can implement one capability without implementing the base collection interface.
+
+See [capability contracts and trait requirements](docs/contracts.md#capability-contracts).
+
 ## Semantics
 
 - All eager collections are shallowly immutable. Objects inside are not frozen or cloned.

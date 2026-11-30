@@ -5,16 +5,23 @@ declare(strict_types=1);
 namespace Componenta\Collection;
 
 use Closure;
+use Componenta\Arrayable\Arrayable;
 use Componenta\Collection\Internal\Keys;
 use Componenta\Collection\Internal\Callbacks;
-use Componenta\Collection\Internal\Aggregation;
 use Componenta\Collection\Internal\OneShotSource;
 use Generator;
 use InvalidArgumentException;
 use IteratorAggregate;
-use OutOfBoundsException;
-use Traversable;
-use UnderflowException;
+use Componenta\Collection\Traits\Rejecting;
+use Componenta\Collection\Traits\Reducing;
+use Componenta\Collection\Traits\Visiting;
+use Componenta\Collection\Traits\Finding;
+use Componenta\Collection\Traits\FindingKeys;
+use Componenta\Collection\Traits\Quantifying;
+use Componenta\Collection\Traits\CheckingContainment;
+use Componenta\Collection\Traits\ReadingFirst;
+use Componenta\Collection\Traits\NumericAggregating;
+use Componenta\Collection\Traits\Extremizing;
 
 /**
  * A lazy sequence, not a random-access finite collection.
@@ -23,11 +30,75 @@ use UnderflowException;
  * @template TKey of array-key
  * @template TValue
  * @implements IteratorAggregate<TKey, TValue>
+ * @implements Filterable<TKey, TValue>
+ * @implements Rejectable<TKey, TValue>
+ * @implements Mappable<TKey, TValue>
+ * @implements FlatMappable<TKey, TValue>
+ * @implements Reducible<TKey, TValue>
+ * @implements Visitable<TKey, TValue>
+ * @implements Searchable<TKey, TValue>
+ * @implements KeySearchable<TKey, TValue>
+ * @implements Quantifiable<TKey, TValue>
+ * @implements FirstReadable<TValue>
+ * @implements NumericAggregatable<TKey, TValue>
+ * @implements Extremable<TValue>
+ * @implements ListConvertible<TValue>
+ * @implements KeysAccessible<TKey>
+ * @implements ValuesAccessible<TValue>
+ * @implements Collectable<TKey, TValue>
  */
-final readonly class LazyCollection implements IteratorAggregate
+final readonly class LazyCollection implements
+    IteratorAggregate,
+    Arrayable,
+    Filterable,
+    Rejectable,
+    Mappable,
+    FlatMappable,
+    Reducible,
+    Visitable,
+    Searchable,
+    KeySearchable,
+    Quantifiable,
+    Containable,
+    FirstReadable,
+    Takeable,
+    Skippable,
+    NumericAggregatable,
+    Extremable,
+    ListConvertible,
+    KeysAccessible,
+    ValuesAccessible,
+    Collectable
 {
-    /** @use Aggregation<TKey, TValue> */
-    use Aggregation;
+    /** @use Rejecting<TKey, TValue> */
+    use Rejecting;
+
+    /** @use Reducing<TKey, TValue> */
+    use Reducing;
+
+    /** @use Visiting<TKey, TValue> */
+    use Visiting;
+
+    /** @use Finding<TKey, TValue> */
+    use Finding;
+
+    /** @use FindingKeys<TKey, TValue> */
+    use FindingKeys;
+
+    /** @use Quantifying<TKey, TValue> */
+    use Quantifying;
+
+    /** @use CheckingContainment<TKey, TValue> */
+    use CheckingContainment;
+
+    /** @use ReadingFirst<TKey, TValue> */
+    use ReadingFirst;
+
+    /** @use NumericAggregating<TKey, TValue> */
+    use NumericAggregating;
+
+    /** @use Extremizing<TKey, TValue> */
+    use Extremizing;
 
     /**
      * @param Closure(): iterable<TKey, TValue> $factory
@@ -74,6 +145,12 @@ final readonly class LazyCollection implements IteratorAggregate
     public static function once(iterable $source, ?ValueConstraint $constraint = null): self
     {
         return self::from((new OneShotSource($source))->acquire(...), $constraint);
+    }
+
+    /** @return iterable<TKey, TValue> */
+    protected function itemsForTraversal(): iterable
+    {
+        return $this->getIterator();
     }
 
     /** @return Generator<TKey, TValue> */
@@ -134,10 +211,10 @@ final readonly class LazyCollection implements IteratorAggregate
 
     /**
      * @param callable(TValue, TKey): bool $predicate
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function filter(callable $predicate): self
+    public function filter(callable $predicate): static
     {
         return new self(function () use ($predicate): iterable {
             foreach ($this as $key => $value) {
@@ -148,19 +225,9 @@ final readonly class LazyCollection implements IteratorAggregate
         }, $this->constraint);
     }
 
-    /**
-     * @param callable(TValue, TKey): bool $predicate
-     * @return self<TKey, TValue>
-     */
+    /** @return static */
     #[\NoDiscard]
-    public function reject(callable $predicate): self
-    {
-        return $this->filter(static fn (mixed $value, int|string $key): bool => !Callbacks::predicate($predicate, $value, $key));
-    }
-
-    /** @return self<TKey, TValue> */
-    #[\NoDiscard]
-    public function take(int $count): self
+    public function take(int $count): static
     {
         if ($count < 0) {
             throw new InvalidArgumentException('Count must be non-negative.');
@@ -181,9 +248,9 @@ final readonly class LazyCollection implements IteratorAggregate
         }, $this->constraint);
     }
 
-    /** @return self<TKey, TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function skip(int $count): self
+    public function skip(int $count): static
     {
         if ($count < 0) {
             throw new InvalidArgumentException('Count must be non-negative.');
@@ -202,6 +269,17 @@ final readonly class LazyCollection implements IteratorAggregate
         }, $this->constraint);
     }
 
+    /** @return self<int, TKey> */
+    #[\NoDiscard]
+    public function keys(): self
+    {
+        return new self(function (): iterable {
+            foreach ($this as $key => $_) {
+                yield $key;
+            }
+        }, null);
+    }
+
     /** @return self<int, TValue> */
     #[\NoDiscard]
     public function values(): self
@@ -211,84 +289,6 @@ final readonly class LazyCollection implements IteratorAggregate
                 yield $value;
             }
         }, $this->constraint);
-    }
-
-    /**
-     * @param callable(TValue, TKey): bool $predicate
-     * @return TValue
-     */
-    public function find(callable $predicate): mixed
-    {
-        foreach ($this as $key => $value) {
-            if (Callbacks::predicate($predicate, $value, $key)) {
-                return $value;
-            }
-        }
-
-        throw new OutOfBoundsException('No matching element.');
-    }
-
-    /** @return TValue */
-    public function first(): mixed
-    {
-        foreach ($this as $value) {
-            return $value;
-        }
-
-        throw new UnderflowException('Empty collection.');
-    }
-
-    /** @param callable(TValue, TKey): bool $predicate */
-    public function some(callable $predicate): bool
-    {
-        foreach ($this as $key => $value) {
-            if (Callbacks::predicate($predicate, $value, $key)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** @param callable(TValue, TKey): bool $predicate */
-    public function none(callable $predicate): bool
-    {
-        return !$this->some($predicate);
-    }
-
-    /** @param callable(TValue, TKey): bool $predicate */
-    public function every(callable $predicate): bool
-    {
-        foreach ($this as $key => $value) {
-            if (!Callbacks::predicate($predicate, $value, $key)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @template R
-     * @param callable(R, TValue, TKey): R $reducer
-     * @param R $initial
-     * @return R
-     */
-    public function reduce(callable $reducer, mixed $initial): mixed
-    {
-        foreach ($this as $key => $value) {
-            $initial = $reducer($initial, $value, $key);
-        }
-
-        return $initial;
-    }
-
-    /** @param callable(TValue, TKey): void $consumer */
-    public function each(callable $consumer): void
-    {
-        foreach ($this as $key => $value) {
-            $consumer($value, $key);
-        }
     }
 
     /** @return Collection<TKey, TValue> */

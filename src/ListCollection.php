@@ -4,20 +4,127 @@ declare(strict_types=1);
 
 namespace Componenta\Collection;
 
-use Componenta\Collection\Internal\Aggregation;
 use OutOfBoundsException;
 use Traversable;
+use Componenta\Collection\Traits\Rejecting;
+use Componenta\Collection\Traits\Reducing;
+use Componenta\Collection\Traits\Visiting;
+use Componenta\Collection\Traits\Finding;
+use Componenta\Collection\Traits\FindingKeys;
+use Componenta\Collection\Traits\Quantifying;
+use Componenta\Collection\Traits\CheckingContainment;
+use Componenta\Collection\Traits\ReadingFirst;
+use Componenta\Collection\Traits\Windowing;
+use Componenta\Collection\Traits\SetOperations;
+use Componenta\Collection\Traits\NumericAggregating;
+use Componenta\Collection\Traits\Extremizing;
 
 /**
  * Immutable, zero-based sequence. Incoming iterable keys are discarded.
  *
  * @template TValue
  * @implements CollectionInterface<int, TValue>
+ * @implements Filterable<int, TValue>
+ * @implements Rejectable<int, TValue>
+ * @implements Mappable<int, TValue>
+ * @implements FlatMappable<int, TValue>
+ * @implements Reducible<int, TValue>
+ * @implements Visitable<int, TValue>
+ * @implements Searchable<int, TValue>
+ * @implements KeySearchable<int, TValue>
+ * @implements Quantifiable<int, TValue>
+ * @implements FirstReadable<TValue>
+ * @implements LastReadable<TValue>
+ * @implements Chunkable<int, TValue>
+ * @implements Partitionable<int, TValue>
+ * @implements Groupable<int, TValue>
+ * @implements Keyable<int, TValue>
+ * @implements Sortable<int, TValue>
+ * @implements Deduplicatable<int, TValue>
+ * @implements NumericAggregatable<int, TValue>
+ * @implements Extremable<TValue>
+ * @implements IndexAccessible<TValue>
+ * @implements IndexUpdatable<TValue>
+ * @implements Appendable<TValue>
+ * @implements Concatenable<int, TValue>
+ * @implements ListConvertible<TValue>
+ * @implements KeysAccessible<int>
+ * @implements ValuesAccessible<TValue>
+ * @implements LazyConvertible<int, TValue>
+ * @implements CollectionConvertible<TValue>
  */
-final readonly class ListCollection implements CollectionInterface
+final readonly class ListCollection implements
+    CollectionInterface,
+    Filterable,
+    Rejectable,
+    Mappable,
+    FlatMappable,
+    Reducible,
+    Visitable,
+    Searchable,
+    KeySearchable,
+    Quantifiable,
+    Containable,
+    FirstReadable,
+    LastReadable,
+    Takeable,
+    Skippable,
+    Sliceable,
+    Chunkable,
+    Partitionable,
+    Groupable,
+    Keyable,
+    Sortable,
+    Reversible,
+    Deduplicatable,
+    SetOperable,
+    NumericAggregatable,
+    Extremable,
+    IndexAccessible,
+    IndexUpdatable,
+    Clearable,
+    Appendable,
+    Concatenable,
+    ListConvertible,
+    KeysAccessible,
+    ValuesAccessible,
+    LazyConvertible,
+    CollectionConvertible
 {
-    /** @use Aggregation<int, TValue> */
-    use Aggregation;
+    /** @use Rejecting<int, TValue> */
+    use Rejecting;
+
+    /** @use Reducing<int, TValue> */
+    use Reducing;
+
+    /** @use Visiting<int, TValue> */
+    use Visiting;
+
+    /** @use Finding<int, TValue> */
+    use Finding;
+
+    /** @use FindingKeys<int, TValue> */
+    use FindingKeys;
+
+    /** @use Quantifying<int, TValue> */
+    use Quantifying;
+
+    /** @use CheckingContainment<int, TValue> */
+    use CheckingContainment;
+
+    /** @use ReadingFirst<int, TValue> */
+    use ReadingFirst;
+
+    use Windowing;
+
+    /** @use SetOperations<int, TValue> */
+    use SetOperations;
+
+    /** @use NumericAggregating<int, TValue> */
+    use NumericAggregating;
+
+    /** @use Extremizing<int, TValue> */
+    use Extremizing;
 
     /** @param Collection<int, TValue> $collection */
     private function __construct(private Collection $collection)
@@ -55,7 +162,6 @@ final readonly class ListCollection implements CollectionInterface
     {
         return self::checked(ValueConstraint::instanceOf($class), $items);
     }
-
 
     /**
      * @param iterable<mixed, string> $items
@@ -152,6 +258,12 @@ final readonly class ListCollection implements CollectionInterface
         return $this->toArray();
     }
 
+    /** @return iterable<int, TValue> */
+    protected function itemsForTraversal(): iterable
+    {
+        return $this->collection->toArray();
+    }
+
     /** @return Traversable<int, TValue> */
     public function getIterator(): Traversable
     {
@@ -190,74 +302,27 @@ final readonly class ListCollection implements CollectionInterface
     }
 
     /** @return TValue */
-    public function first(): mixed
-    {
-        return $this->collection->first();
-    }
-
-    /** @return TValue */
     public function last(): mixed
     {
         return $this->collection->last();
     }
 
-    public function contains(mixed $value): bool
-    {
-        return $this->collection->contains($value);
-    }
-
-    /**
-     * @param callable(TValue, int): bool $predicate
-     * @return int|null
-     */
-    public function findKey(callable $predicate): ?int
-    {
-        return $this->collection->findKey($predicate);
-    }
-
-    /**
-     * @param callable(TValue, int): bool $predicate
-     * @return TValue
-     */
-    public function find(callable $predicate): mixed
-    {
-        return $this->collection->find($predicate);
-    }
-
-    /** @param callable(TValue, int): bool $predicate */
-    public function some(callable $predicate): bool
-    {
-        return $this->collection->some($predicate);
-    }
-
-    /** @param callable(TValue, int): bool $predicate */
-    public function none(callable $predicate): bool
-    {
-        return $this->collection->none($predicate);
-    }
-
-    /** @param callable(TValue, int): bool $predicate */
-    public function every(callable $predicate): bool
-    {
-        return $this->collection->every($predicate);
-    }
-
     /**
      * @param TValue $value
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function withAdded(mixed $value): self
+    public function withAdded(mixed $value): static
     {
         return new self($this->collection->with($this->count(), $value));
     }
 
     /**
      * @param iterable<mixed, TValue> $items
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function withAddedAll(iterable $items): self
+    public function withAddedAll(iterable $items): static
     {
         return new self($this->collection->concat(self::entries($items, $this->count())));
     }
@@ -266,10 +331,10 @@ final readonly class ListCollection implements CollectionInterface
      * Replace an existing index. Use withAdded to append.
      *
      * @param TValue $value
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function with(int $index, mixed $value): self
+    public function with(int $index, mixed $value): static
     {
         if (!$this->has($index)) {
             throw new OutOfBoundsException('Unknown list index.');
@@ -278,16 +343,16 @@ final readonly class ListCollection implements CollectionInterface
         return new self($this->collection->with($index, $value));
     }
 
-    /** @return self<TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function without(int $index): self
+    public function without(int $index): static
     {
         return new self($this->collection->without($index)->reindexed());
     }
 
-    /** @return self<TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function clear(): self
+    public function clear(): static
     {
         return new self($this->collection->clear());
     }
@@ -328,58 +393,17 @@ final readonly class ListCollection implements CollectionInterface
 
     /**
      * @param callable(TValue, int): bool $predicate
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function filter(callable $predicate): self
+    public function filter(callable $predicate): static
     {
         return new self($this->collection->filter($predicate)->reindexed());
     }
 
-    /**
-     * @param callable(TValue, int): bool $predicate
-     * @return self<TValue>
-     */
+    /** @return static */
     #[\NoDiscard]
-    public function reject(callable $predicate): self
-    {
-        return new self($this->collection->reject($predicate)->reindexed());
-    }
-
-    /**
-     * @template R
-     * @param callable(R, TValue, int): R $reducer
-     * @param R $initial
-     * @return R
-     */
-    public function reduce(callable $reducer, mixed $initial): mixed
-    {
-        return $this->collection->reduce($reducer, $initial);
-    }
-
-    /** @param callable(TValue, int): void $consumer */
-    public function each(callable $consumer): void
-    {
-        $this->collection->each($consumer);
-    }
-
-    /** @return self<TValue> */
-    #[\NoDiscard]
-    public function take(int $count): self
-    {
-        return new self($this->collection->take($count));
-    }
-
-    /** @return self<TValue> */
-    #[\NoDiscard]
-    public function skip(int $count): self
-    {
-        return new self($this->collection->skip($count)->reindexed());
-    }
-
-    /** @return self<TValue> */
-    #[\NoDiscard]
-    public function slice(int $offset, ?int $length = null): self
+    public function slice(int $offset, ?int $length = null): static
     {
         return new self($this->collection->slice($offset, $length)->reindexed());
     }
@@ -395,7 +419,7 @@ final readonly class ListCollection implements CollectionInterface
 
     /**
      * @param callable(TValue, int): bool $predicate
-     * @return array{self<TValue>, self<TValue>}
+     * @return array{static, static}
      */
     #[\NoDiscard]
     public function partition(callable $predicate): array
@@ -431,79 +455,70 @@ final readonly class ListCollection implements CollectionInterface
 
     /**
      * @param callable(TValue, TValue): int $compare
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function sort(callable $compare): self
+    public function sort(callable $compare): static
     {
         return new self($this->collection->sort($compare)->reindexed());
     }
-
 
     /**
      * @template S
      * @param callable(TValue, int): S $selector
      * @param callable(S, S): int $compare
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function sortBy(callable $selector, callable $compare): self
+    public function sortBy(callable $selector, callable $compare): static
     {
         return new self($this->collection->sortBy($selector, $compare)->reindexed());
     }
 
-    /** @return self<TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function reverse(): self
+    public function reverse(): static
     {
         return new self($this->collection->reverse()->reindexed());
     }
 
     /**
      * @param iterable<mixed, TValue> $other
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function concat(iterable $other): self
+    public function concat(iterable $other): static
     {
         return $this->withAddedAll($other);
     }
 
-    /** @return self<TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function unique(): self
+    public function unique(): static
     {
         return new self($this->collection->unique()->reindexed());
     }
 
     /**
      * @param callable(TValue, int): array-key $selector
-     * @return self<TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function uniqueBy(callable $selector): self
+    public function uniqueBy(callable $selector): static
     {
         return new self($this->collection->uniqueBy($selector)->reindexed());
     }
 
-    /**
-     * @param iterable<array-key, mixed> $other
-     * @return self<TValue>
-     */
-    #[\NoDiscard]
-    public function intersect(iterable $other): self
+    /** @return ListCollection<int> */
+    public function keys(): ListCollection
     {
-        return new self($this->collection->intersect($other)->reindexed());
+        return $this->collection->keys();
     }
 
-    /**
-     * @param iterable<array-key, mixed> $other
-     * @return self<TValue>
-     */
-    #[\NoDiscard]
-    public function diff(iterable $other): self
+    /** @return self<TValue> */
+    public function values(): self
     {
-        return new self($this->collection->diff($other)->reindexed());
+        return $this;
     }
 
     /** @return Collection<int, TValue> */

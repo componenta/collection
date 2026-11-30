@@ -718,6 +718,176 @@ return [
         same(ListCollection::from([1])->flatMap($nested)->toList(), [1, 2, 3]);
         same(LazyCollection::from(static fn () => [1])->flatMap($nested)->toList(), [1, 2, 3]);
     },
+    'capabilities are independent and each collection exposes the appropriate operations' => static function (): void {
+        $namespace = 'Componenta\\Collection\\';
+        $common = [
+            'Filterable', 'Rejectable', 'Mappable', 'FlatMappable',
+            'Reducible', 'Visitable', 'Searchable', 'KeySearchable',
+            'Quantifiable', 'Containable', 'FirstReadable', 'Takeable',
+            'Skippable', 'NumericAggregatable', 'Extremable',
+            'ListConvertible', 'KeysAccessible', 'ValuesAccessible',
+        ];
+        $finite = [
+            'LastReadable', 'Sliceable', 'Chunkable', 'Partitionable',
+            'Groupable', 'Keyable', 'Sortable', 'Reversible',
+            'Deduplicatable', 'SetOperable', 'Clearable', 'Concatenable',
+            'LazyConvertible',
+        ];
+        $specific = [
+            Collection::class => ['KeyAccessible', 'KeyUpdatable', 'Mergeable', 'Reindexable'],
+            ListCollection::class => ['IndexAccessible', 'IndexUpdatable', 'Appendable', 'CollectionConvertible'],
+            LazyCollection::class => ['Collectable'],
+        ];
+        $all = [...$common, ...$finite, ...$specific[Collection::class], ...$specific[ListCollection::class], ...$specific[LazyCollection::class]];
+        foreach ($specific as $class => $individual) {
+            $expected = [...$common, ...($class === LazyCollection::class ? [] : $finite), ...$individual];
+            foreach ($all as $capability) {
+                $contract = $namespace . $capability;
+                same(interface_exists($contract), true);
+                same(is_a($class, $contract, true), in_array($capability, $expected, true));
+                same(is_a($contract, CollectionInterface::class, true), false);
+                same(is_a(CollectionInterface::class, $contract, true), false);
+            }
+            $covered = [];
+            foreach ((new ReflectionClass($class))->getInterfaces() as $contract) {
+                foreach ($contract->getMethods() as $method) {
+                    $covered[$method->getName()] = true;
+                }
+            }
+            foreach ((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->isStatic() || $method->isConstructor() || $method->getName() === 'constraint') {
+                    continue;
+                }
+                same(isset($covered[$method->getName()]), true);
+            }
+        }
+        $baseMethods = array_map(static fn (ReflectionMethod $method): string => $method->getName(), (new ReflectionClass(CollectionInterface::class))->getMethods());
+        sort($baseMethods);
+        same($baseMethods, ['count', 'getIterator', 'isEmpty', 'toArray']);
+    },
+    'shared traits can be used without the built-in collection classes or base interface' => static function (): void {
+        $custom = new class (['a' => 1, 'b' => 2, 'c' => 3]) implements
+            \Componenta\Collection\Filterable,
+            \Componenta\Collection\Rejectable,
+            \Componenta\Collection\Searchable,
+            \Componenta\Collection\KeySearchable,
+            \Componenta\Collection\Containable,
+            \Componenta\Collection\Quantifiable,
+            \Componenta\Collection\Reducible,
+            \Componenta\Collection\Visitable,
+            \Componenta\Collection\FirstReadable,
+            \Componenta\Collection\NumericAggregatable,
+            \Componenta\Collection\Extremable
+        {
+            use \Componenta\Collection\Traits\Rejecting;
+            use \Componenta\Collection\Traits\Finding;
+            use \Componenta\Collection\Traits\FindingKeys;
+            use \Componenta\Collection\Traits\CheckingContainment;
+            use \Componenta\Collection\Traits\Quantifying;
+            use \Componenta\Collection\Traits\Reducing;
+            use \Componenta\Collection\Traits\Visiting;
+            use \Componenta\Collection\Traits\ReadingFirst;
+            use \Componenta\Collection\Traits\NumericAggregating;
+            use \Componenta\Collection\Traits\Extremizing;
+
+            public function __construct(private array $data)
+            {
+            }
+
+            protected function itemsForTraversal(): iterable
+            {
+                yield from $this->data;
+            }
+
+            public function filter(callable $predicate): static
+            {
+                $result = [];
+                foreach ($this->data as $key => $value) {
+                    if ($predicate($value, $key)) {
+                        $result[$key] = $value;
+                    }
+                }
+                return new self($result);
+            }
+        };
+
+        same($custom instanceof CollectionInterface, false);
+        same($custom->reject(static fn (int $value, string $key): bool => $key === 'b')->sum(), 4);
+        same($custom->find(static fn (int $value): bool => $value > 1), 2);
+        same($custom->findKey(static fn (int $value): bool => $value > 1), 'b');
+        same($custom->findKey(static fn (): bool => false), null);
+        same($custom->contains(2), true);
+        same($custom->contains('2'), false);
+        same($custom->every(static fn (int $value): bool => $value > 0), true);
+        same($custom->some(static fn (int $value): bool => $value === 3), true);
+        same($custom->none(static fn (int $value): bool => $value === 3), false);
+        same($custom->first(), 1);
+        same($custom->reduce(static fn (int $sum, int $value): int => $sum + $value, 0), 6);
+        same($custom->product(), 6);
+        same($custom->average(), 2.0);
+        same($custom->min(), 1);
+        same($custom->max(), 3);
+        $seen = [];
+        $custom->each(static function (int $value, string $key) use (&$seen): void { $seen[$key] = $value; });
+        same($seen, ['a' => 1, 'b' => 2, 'c' => 3]);
+    },
+    'keys and values preserve ordering, constraints and lazy single-pass behavior' => static function (): void {
+        $list = ListCollection::ofInts([9, 8, 7]);
+        same($list->keys()->toList(), [0, 1, 2]);
+        same($list->values(), $list);
+        $keyed = Collection::ofInts(['a' => 5, 8 => 6, 'z' => 7]);
+        same($keyed->keys()->toList(), ['a', 8, 'z']);
+        same($keyed->values()->toList(), [5, 6, 7]);
+
+        $reads = 0;
+        $sequence = LazyCollection::from(static function () use (&$reads): Generator {
+            ++$reads;
+            yield 'a' => null;
+            ++$reads;
+            yield 'a' => 2;
+            ++$reads;
+            yield 8 => 3;
+            throw new RuntimeException('Unexpected fourth read');
+        });
+        $keys = $sequence->keys()->take(2);
+        same($reads, 0);
+        same($keys->toList(), ['a', 'a']);
+        same($reads, 2);
+        same($sequence->contains(null), true);
+        same($reads, 3);
+        same($sequence->findKey(static fn (mixed $value): bool => $value === 2), 'a');
+        same($reads, 5);
+        same($sequence->take(3)->contains('2'), false);
+        same($reads, 8);
+        same($sequence->take(3)->findKey(static fn (): bool => false), null);
+        same($reads, 11);
+        $single = LazyCollection::once(entries([['a', 1], ['a', 2]]));
+        $keyView = $single->keys();
+        same($keyView->toList(), ['a', 'a']);
+        raises(LogicException::class, static fn () => $single->contains(2));
+        $typed = LazyCollection::from(static fn () => ['name' => 1], ValueConstraint::ints());
+        same($typed->keys()->toList(), ['name']);
+        same($typed->values()->constraint, $typed->constraint);
+    },
+    'type-changing contracts and filtering keep concrete result semantics' => static function (): void {
+        $map = static function (\Componenta\Collection\Mappable $collection): Traversable {
+            return $collection->map(static fn (int $n): string => 'n' . $n);
+        };
+        $flat = static function (\Componenta\Collection\FlatMappable $collection): Traversable {
+            return $collection->flatMap(static fn (int $n): array => [$n, -$n]);
+        };
+        $reject = static function (\Componenta\Collection\Rejectable $collection): \Componenta\Collection\Rejectable {
+            return $collection->reject(static fn (int $n): bool => $n === 2);
+        };
+        foreach ([Collection::ofInts(['a' => 1, 'b' => 2]), ListCollection::ofInts([1, 2]), LazyCollection::from(static fn () => ['a' => 1, 'b' => 2], ValueConstraint::ints())] as $source) {
+            $mapped = $map($source);
+            same(iterator_to_array($mapped, false), ['n1', 'n2']);
+            same($mapped instanceof \Componenta\Collection\Mappable, true);
+            same(iterator_to_array($flat($source)), [1, -1, 2, -2]);
+            same(iterator_to_array($reject($source), false), [1]);
+            same(iterator_to_array($source, false), [1, 2]);
+        }
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

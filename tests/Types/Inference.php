@@ -39,3 +39,34 @@ function checkTypes(): void
     $lazy = $users->lazy()->map(static fn (User $u): string => $u->name);
     assertType('list<string>', $lazy->toList());
 }
+
+
+/**
+ * @param \Componenta\Collection\Mappable<string, User> $source
+ * @return iterable<string, string>
+ */
+function mappedCapability(\Componenta\Collection\Mappable $source): iterable
+{
+    return $source->map(static fn (User $user): string => $user->name);
+}
+
+/**
+ * @param \Componenta\Collection\FlatMappable<string, User> $source
+ * @return iterable<int, string>
+ */
+function flattenedCapability(\Componenta\Collection\FlatMappable $source): iterable
+{
+    return $source->flatMap(static fn (User $user): array => [$user->name]);
+}
+
+/** @param \Componenta\Collection\KeySearchable<string, User> $source */
+function searchCapability(\Componenta\Collection\KeySearchable $source): void
+{
+    assertType('string|null', $source->findKey(static fn (User $user): bool => $user->name === 'Ada'));
+}
+
+/** @param \Componenta\Collection\Searchable<string, User> $source */
+function valueSearchCapability(\Componenta\Collection\Searchable $source): void
+{
+    assertType('Componenta\Collection\Tests\Types\User', $source->find(static fn (User $user): bool => $user->name === 'Ada'));
+}

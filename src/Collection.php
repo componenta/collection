@@ -7,11 +7,22 @@ namespace Componenta\Collection;
 use ArrayIterator;
 use Componenta\Collection\Internal\Keys;
 use Componenta\Collection\Internal\Callbacks;
-use Componenta\Collection\Internal\Aggregation;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use Traversable;
 use UnderflowException;
+use Componenta\Collection\Traits\Rejecting;
+use Componenta\Collection\Traits\Reducing;
+use Componenta\Collection\Traits\Visiting;
+use Componenta\Collection\Traits\Finding;
+use Componenta\Collection\Traits\FindingKeys;
+use Componenta\Collection\Traits\Quantifying;
+use Componenta\Collection\Traits\CheckingContainment;
+use Componenta\Collection\Traits\ReadingFirst;
+use Componenta\Collection\Traits\Windowing;
+use Componenta\Collection\Traits\SetOperations;
+use Componenta\Collection\Traits\NumericAggregating;
+use Componenta\Collection\Traits\Extremizing;
 
 /**
  * Insertion-ordered, shallowly immutable keyed collection.
@@ -19,11 +30,107 @@ use UnderflowException;
  * @template TKey of array-key
  * @template TValue
  * @implements CollectionInterface<TKey, TValue>
+ * @implements Filterable<TKey, TValue>
+ * @implements Rejectable<TKey, TValue>
+ * @implements Mappable<TKey, TValue>
+ * @implements FlatMappable<TKey, TValue>
+ * @implements Reducible<TKey, TValue>
+ * @implements Visitable<TKey, TValue>
+ * @implements Searchable<TKey, TValue>
+ * @implements KeySearchable<TKey, TValue>
+ * @implements Quantifiable<TKey, TValue>
+ * @implements FirstReadable<TValue>
+ * @implements LastReadable<TValue>
+ * @implements Chunkable<TKey, TValue>
+ * @implements Partitionable<TKey, TValue>
+ * @implements Groupable<TKey, TValue>
+ * @implements Keyable<TKey, TValue>
+ * @implements Sortable<TKey, TValue>
+ * @implements Deduplicatable<TKey, TValue>
+ * @implements NumericAggregatable<TKey, TValue>
+ * @implements Extremable<TValue>
+ * @implements KeyAccessible<TValue>
+ * @implements KeyUpdatable<TKey, TValue>
+ * @implements Concatenable<TKey, TValue>
+ * @implements Mergeable<TKey, TValue>
+ * @implements ListConvertible<TValue>
+ * @implements KeysAccessible<TKey>
+ * @implements ValuesAccessible<TValue>
+ * @implements Reindexable<TValue>
+ * @implements LazyConvertible<TKey, TValue>
  */
-final readonly class Collection implements CollectionInterface
+final readonly class Collection implements
+    CollectionInterface,
+    Filterable,
+    Rejectable,
+    Mappable,
+    FlatMappable,
+    Reducible,
+    Visitable,
+    Searchable,
+    KeySearchable,
+    Quantifiable,
+    Containable,
+    FirstReadable,
+    LastReadable,
+    Takeable,
+    Skippable,
+    Sliceable,
+    Chunkable,
+    Partitionable,
+    Groupable,
+    Keyable,
+    Sortable,
+    Reversible,
+    Deduplicatable,
+    SetOperable,
+    NumericAggregatable,
+    Extremable,
+    KeyAccessible,
+    KeyUpdatable,
+    Clearable,
+    Concatenable,
+    Mergeable,
+    ListConvertible,
+    KeysAccessible,
+    ValuesAccessible,
+    Reindexable,
+    LazyConvertible
 {
-    /** @use Aggregation<TKey, TValue> */
-    use Aggregation;
+    /** @use Rejecting<TKey, TValue> */
+    use Rejecting;
+
+    /** @use Reducing<TKey, TValue> */
+    use Reducing;
+
+    /** @use Visiting<TKey, TValue> */
+    use Visiting;
+
+    /** @use Finding<TKey, TValue> */
+    use Finding;
+
+    /** @use FindingKeys<TKey, TValue> */
+    use FindingKeys;
+
+    /** @use Quantifying<TKey, TValue> */
+    use Quantifying;
+
+    /** @use CheckingContainment<TKey, TValue> */
+    use CheckingContainment;
+
+    /** @use ReadingFirst<TKey, TValue> */
+    use ReadingFirst;
+
+    use Windowing;
+
+    /** @use SetOperations<TKey, TValue> */
+    use SetOperations;
+
+    /** @use NumericAggregating<TKey, TValue> */
+    use NumericAggregating;
+
+    /** @use Extremizing<TKey, TValue> */
+    use Extremizing;
 
     /**
      * Only trusted internal arrays reach this constructor.
@@ -86,7 +193,6 @@ final readonly class Collection implements CollectionInterface
     {
         return self::checked(ValueConstraint::instanceOf($class), $items);
     }
-
 
     /**
      * @template K of array-key
@@ -155,6 +261,12 @@ final readonly class Collection implements CollectionInterface
         return new self(array_values($this->items), $this->constraint);
     }
 
+    /** @return iterable<TKey, TValue> */
+    protected function itemsForTraversal(): iterable
+    {
+        return $this->items;
+    }
+
     /** @return Traversable<TKey, TValue> */
     public function getIterator(): Traversable
     {
@@ -211,14 +323,6 @@ final readonly class Collection implements CollectionInterface
     }
 
     /** @return TValue */
-    public function first(): mixed
-    {
-        $key = array_key_first($this->items);
-
-        return $key === null ? throw new UnderflowException('Empty collection.') : $this->items[$key];
-    }
-
-    /** @return TValue */
     public function last(): mixed
     {
         $key = array_key_last($this->items);
@@ -226,69 +330,13 @@ final readonly class Collection implements CollectionInterface
         return $key === null ? throw new UnderflowException('Empty collection.') : $this->items[$key];
     }
 
-
-    public function contains(mixed $value): bool
-    {
-        return in_array($value, $this->items, true);
-    }
-
-    /**
-     * @param callable(TValue, TKey): bool $predicate
-     * @return TKey|null
-     */
-    public function findKey(callable $predicate): int|string|null
-    {
-        foreach ($this->items as $key => $value) {
-            if (Callbacks::predicate($predicate, $value, $key)) {
-                return $key;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param callable(TValue, TKey): bool $predicate
-     * @return TValue
-     */
-    public function find(callable $predicate): mixed
-    {
-        $key = $this->findKey($predicate);
-
-        return $key === null ? throw new OutOfBoundsException('No matching element.') : $this->items[$key];
-    }
-
-    /** @param callable(TValue, TKey): bool $predicate */
-    public function some(callable $predicate): bool
-    {
-        return $this->findKey($predicate) !== null;
-    }
-
-    /** @param callable(TValue, TKey): bool $predicate */
-    public function none(callable $predicate): bool
-    {
-        return !$this->some($predicate);
-    }
-
-    /** @param callable(TValue, TKey): bool $predicate */
-    public function every(callable $predicate): bool
-    {
-        foreach ($this->items as $key => $value) {
-            if (!Callbacks::predicate($predicate, $value, $key)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /**
      * @param TKey $key
      * @param TValue $value
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function with(int|string $key, mixed $value): self
+    public function with(int|string $key, mixed $value): static
     {
         Keys::check($key);
         $this->constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
@@ -298,9 +346,9 @@ final readonly class Collection implements CollectionInterface
         return new self($items, $this->constraint);
     }
 
-    /** @return self<TKey, TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function without(int|string $key): self
+    public function without(int|string $key): static
     {
         if (!$this->has($key)) {
             return $this;
@@ -312,9 +360,9 @@ final readonly class Collection implements CollectionInterface
         return new self($items, $this->constraint);
     }
 
-    /** @return self<TKey, TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function clear(): self
+    public function clear(): static
     {
         return new self([], $this->constraint);
     }
@@ -374,10 +422,10 @@ final readonly class Collection implements CollectionInterface
 
     /**
      * @param callable(TValue, TKey): bool $predicate
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function filter(callable $predicate): self
+    public function filter(callable $predicate): static
     {
         $items = [];
         foreach ($this->items as $key => $value) {
@@ -389,64 +437,9 @@ final readonly class Collection implements CollectionInterface
         return new self($items, $this->constraint);
     }
 
-    /**
-     * @param callable(TValue, TKey): bool $predicate
-     * @return self<TKey, TValue>
-     */
+    /** @return static */
     #[\NoDiscard]
-    public function reject(callable $predicate): self
-    {
-        return $this->filter(static fn (mixed $value, int|string $key): bool => !Callbacks::predicate($predicate, $value, $key));
-    }
-
-    /**
-     * @template R
-     * @param callable(R, TValue, TKey): R $reducer
-     * @param R $initial
-     * @return R
-     */
-    public function reduce(callable $reducer, mixed $initial): mixed
-    {
-        foreach ($this->items as $key => $value) {
-            $initial = $reducer($initial, $value, $key);
-        }
-
-        return $initial;
-    }
-
-    /** @param callable(TValue, TKey): void $consumer */
-    public function each(callable $consumer): void
-    {
-        foreach ($this->items as $key => $value) {
-            $consumer($value, $key);
-        }
-    }
-
-    /** @return self<TKey, TValue> */
-    #[\NoDiscard]
-    public function take(int $count): self
-    {
-        if ($count < 0) {
-            throw new InvalidArgumentException('Count must be non-negative.');
-        }
-
-        return $this->slice(0, $count);
-    }
-
-    /** @return self<TKey, TValue> */
-    #[\NoDiscard]
-    public function skip(int $count): self
-    {
-        if ($count < 0) {
-            throw new InvalidArgumentException('Count must be non-negative.');
-        }
-
-        return $this->slice($count);
-    }
-
-    /** @return self<TKey, TValue> */
-    #[\NoDiscard]
-    public function slice(int $offset, ?int $length = null): self
+    public function slice(int $offset, ?int $length = null): static
     {
         return new self(array_slice($this->items, $offset, $length, true), $this->constraint);
     }
@@ -469,7 +462,7 @@ final readonly class Collection implements CollectionInterface
 
     /**
      * @param callable(TValue, TKey): bool $predicate
-     * @return array{self<TKey, TValue>, self<TKey, TValue>}
+     * @return array{static, static}
      */
     #[\NoDiscard]
     public function partition(callable $predicate): array
@@ -532,10 +525,10 @@ final readonly class Collection implements CollectionInterface
      * Stable sort; preserves all keys.
      *
      * @param callable(TValue, TValue): int $compare
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function sort(callable $compare): self
+    public function sort(callable $compare): static
     {
         $items = $this->items;
         uasort($items, Callbacks::comparator($compare));
@@ -543,17 +536,16 @@ final readonly class Collection implements CollectionInterface
         return new self($items, $this->constraint);
     }
 
-
     /**
      * Compute each sort key once, then apply the explicit comparator.
      *
      * @template S
      * @param callable(TValue, TKey): S $selector
      * @param callable(S, S): int $compare
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function sortBy(callable $selector, callable $compare): self
+    public function sortBy(callable $selector, callable $compare): static
     {
         $keys = [];
         foreach ($this->items as $key => $value) {
@@ -569,9 +561,9 @@ final readonly class Collection implements CollectionInterface
         return new self($items, $this->constraint);
     }
 
-    /** @return self<TKey, TValue> */
+    /** @return static */
     #[\NoDiscard]
-    public function reverse(): self
+    public function reverse(): static
     {
         return new self(array_reverse($this->items, true), $this->constraint);
     }
@@ -580,10 +572,10 @@ final readonly class Collection implements CollectionInterface
      * Explicit right-hand overwrite. Existing keys retain their original positions.
      *
      * @param iterable<TKey, TValue> $other
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function merge(iterable $other): self
+    public function merge(iterable $other): static
     {
         $items = $this->items;
         foreach ($other as $key => $value) {
@@ -599,10 +591,10 @@ final readonly class Collection implements CollectionInterface
      * Append entries without overwriting existing keys.
      *
      * @param iterable<TKey, TValue> $other
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function concat(iterable $other): self
+    public function concat(iterable $other): static
     {
         $items = $this->items;
         foreach ($other as $key => $value) {
@@ -619,10 +611,10 @@ final readonly class Collection implements CollectionInterface
      * Strict value equality; preserves the first occurrence and its key.
      * Worst case O(n²); use uniqueBy for large collections.
      *
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function unique(): self
+    public function unique(): static
     {
         $items = [];
         foreach ($this->items as $key => $value) {
@@ -636,10 +628,10 @@ final readonly class Collection implements CollectionInterface
 
     /**
      * @param callable(TValue, TKey): array-key $selector
-     * @return self<TKey, TValue>
+     * @return static
      */
     #[\NoDiscard]
-    public function uniqueBy(callable $selector): self
+    public function uniqueBy(callable $selector): static
     {
         $seen = [];
         $items = [];
@@ -653,30 +645,6 @@ final readonly class Collection implements CollectionInterface
         }
 
         return new self($items, $this->constraint);
-    }
-
-    /**
-     * @param iterable<array-key, mixed> $other
-     * @return self<TKey, TValue>
-     */
-    #[\NoDiscard]
-    public function intersect(iterable $other): self
-    {
-        $values = ListCollection::from($other)->toArray();
-
-        return $this->filter(static fn (mixed $value): bool => in_array($value, $values, true));
-    }
-
-    /**
-     * @param iterable<array-key, mixed> $other
-     * @return self<TKey, TValue>
-     */
-    #[\NoDiscard]
-    public function diff(iterable $other): self
-    {
-        $values = ListCollection::from($other)->toArray();
-
-        return $this->filter(static fn (mixed $value): bool => !in_array($value, $values, true));
     }
 
     /** @return ListCollection<TKey> */

@@ -45,11 +45,44 @@ The read-only interface intentionally excludes transformation methods; clients r
 
 Runtime constraints are strict native predicates: an int is not a float, a function-name string is still a string. Class constraints accept subclasses and interface implementations, including enums. A custom predicate must be pure and stable; a predicate returning a non-boolean value is rejected. The constraint cannot guarantee deep immutability or arbitrary stateful domain invariants. Selection/sorting preserve guards; mapping changes them explicitly. Serialization of closures is not supported.
 
+## Capability contracts
+
+The finite CollectionInterface remains the minimal read contract. Optional operations are independent public interfaces in the root namespace, implemented explicitly by the concrete classes. LazyCollection implements only operations with meaningful sequence semantics; it does not pretend to support random access, sorting or counting.
+
+| Capability | Operations |
+| --- | --- |
+| Filterable / Rejectable | filter / reject |
+| Mappable / FlatMappable | map, mapTo / flatMap |
+| Reducible / Visitable | reduce / each |
+| Searchable / KeySearchable | find / findKey |
+| Quantifiable / Containable | some, every, none / contains |
+| FirstReadable / LastReadable | first / last (last is finite only) |
+| Takeable / Skippable / Sliceable | take / skip / slice (finite only) |
+| Chunkable / Partitionable / Groupable / Keyable | chunk / partition / groupBy / keyBy |
+| Sortable / Reversible | sort, sortBy / reverse |
+| Deduplicatable / SetOperable | unique, uniqueBy / intersect, diff |
+| NumericAggregatable / Extremable | sum, product, average / min, max |
+| KeyAccessible / IndexAccessible | has, get, getOrDefault with keyed or indexed access |
+| KeyUpdatable / IndexUpdatable | with, without; keyed insertion differs from index replacement |
+| Clearable / Appendable | clear / withAdded, withAddedAll |
+| Concatenable / Mergeable | concat / merge |
+| ListConvertible / KeysAccessible / ValuesAccessible | toList / keys / values |
+| Reindexable / CollectionConvertible | reindexed / toCollection |
+| LazyConvertible / Collectable | lazy / collect, collectList |
+
+Type-preserving transformations return static, not necessarily the same instance. Type-changing transformations return a traversable with a new generic type and the corresponding mapping capability. Grouping and chunking return finite read contracts. In particular Mappable does not require the receiver to implement CollectionInterface.
+
+Public traits in Componenta\Collection\Traits implement reusable behavior. Finding, FindingKeys, Quantifying, CheckingContainment, ReadingFirst, Reducing, Visiting, NumericAggregating and Extremizing depend only on a protected itemsForTraversal(): iterable hook that must supply the receiver's entries in traversal order. Eager collections supply their internal array directly; lazy sequences supply an iterator without materializing the source. Rejecting and SetOperations require filter(callable): static; Windowing requires slice(int, ?int): static. These abstract methods express implementation dependencies, not inheritance between the public capability contracts. The traits are not required for implementing the interfaces.
+
+Methods that depend on storage invariants (such as eager versus lazy mapping/filtering, indexed versus keyed mutation and deferred traversal) stay in the corresponding classes. Factories, the base traversal methods and constraint introspection are not separate capability contracts.
+
+Lazy keys() and values() produce deferred reindexed sequences, and findKey() and contains() short-circuit. A repeated key remains an occurrence during lazy traversal; materializing keyed results still rejects duplicate keys.
+
 ## Lazy collections
 
 The factory is invoked on the first pull of each iterator, not when constructing a pipeline. The repeatable factory must provide independent traversal. A one-shot source may be traversed only once, including after abandonment or error; even derived pipelines share the lease. The lease releases its stored source on acquisition; an abandoned active iterator releases the source when it is destroyed unless another owner retains it. take(0) does not acquire it. take(n) does not request item n+1. Operations retain keys until values() or flatMap() reindexes. Duplicate keys can be traversed, but collecting into a keyed collection rejects them; list materialization preserves all values. Noncanonical keys are rejected during traversal. A checked lazy sequence validates at its input or mapTo stage, not on every intermediate pipeline stage. Array and list materialization use already-validated values directly. Materializing a checked finite collection through collect or collectList validates again to establish its invariant. A lazy source factory must actually return iterable; other results raise TypeError.
 
-Supported lazy operations: map, mapTo, flatMap, filter, reject, take, skip, values, first, find, some, every, none, reduce, each, sum, product, average, min, max, collect, collectList, toArray, toList. No count, random access, sort or unbounded caching. Use take before materializing potentially infinite sources. Source and callback exceptions propagate.
+Supported lazy operations: map, mapTo, flatMap, filter, reject, take, skip, keys, values, first, find, findKey, contains, some, every, none, reduce, each, sum, product, average, min, max, collect, collectList, toArray, toList. No count, random access, sort or unbounded caching. Use take before materializing potentially infinite sources. Source and callback exceptions propagate.
 
 ## Complexity
 
