@@ -67,7 +67,7 @@ final readonly class Collection implements CollectionInterface
         foreach ($items as $key => $value) {
             Keys::check($key);
             Keys::absent($result, $key);
-            $constraint->check($value);
+            $constraint->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
             $result[$key] = $value;
         }
 
@@ -290,7 +290,7 @@ final readonly class Collection implements CollectionInterface
     public function with(int|string $key, mixed $value): self
     {
         Keys::check($key);
-        $this->constraint?->check($value);
+        $this->constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
         $items = $this->items;
         $items[$key] = $value;
 
@@ -346,7 +346,7 @@ final readonly class Collection implements CollectionInterface
         $items = [];
         foreach ($this->items as $key => $value) {
             $mapped = $mapper($value, $key);
-            $constraint->check($mapped);
+            $constraint->check($mapped); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
             $items[$key] = $mapped;
         }
 
@@ -580,7 +580,7 @@ final readonly class Collection implements CollectionInterface
         $items = $this->items;
         foreach ($other as $key => $value) {
             Keys::check($key);
-            $this->constraint?->check($value);
+            $this->constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
             $items[$key] = $value;
         }
 
@@ -600,7 +600,7 @@ final readonly class Collection implements CollectionInterface
         foreach ($other as $key => $value) {
             Keys::check($key);
             Keys::absent($items, $key);
-            $this->constraint?->check($value);
+            $this->constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
             $items[$key] = $value;
         }
 

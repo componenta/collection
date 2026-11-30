@@ -65,16 +65,21 @@ final readonly class LazyCollection implements IteratorAggregate
      */
     public static function once(iterable $source, ?ValueConstraint $constraint = null): self
     {
-        return self::from(static function () use (&$source): iterable {
-            if ($source === null) {
+        /** @var iterable<K, V>|null $remaining */
+        $remaining = $source;
+        /** @var Closure(): iterable<K, V> $factory */
+        $factory = static function () use (&$remaining): iterable {
+            if ($remaining === null) {
                 throw new LogicException('This source can only be traversed once.');
             }
 
-            $current = $source;
-            $source = null;
+            $current = $remaining;
+            $remaining = null;
 
             return $current;
-        }, $constraint);
+        };
+
+        return self::from($factory, $constraint);
     }
 
     /** @return Generator<TKey, TValue> */
@@ -83,7 +88,7 @@ final readonly class LazyCollection implements IteratorAggregate
         foreach (($this->factory)() as $key => $value) {
             Keys::check($key);
             if ($this->validate) {
-                $this->constraint?->check($value);
+                $this->constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
             }
 
             yield $key => $value;

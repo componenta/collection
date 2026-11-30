@@ -12,8 +12,6 @@ final class Keys
 {
     /**
      * Reject non-array keys and strings which PHP would silently convert to int.
-     *
-     * @phpstan-assert array-key $key
      */
     public static function check(mixed $key): void
     {
