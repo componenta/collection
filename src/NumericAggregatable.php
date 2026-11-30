@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Aggregate finite native numbers, directly or through a numeric selector.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface NumericAggregatable
 {

@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Split a finite collection into nonempty chunks in traversal order.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Chunkable
 {

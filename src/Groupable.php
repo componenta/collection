@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Group values by canonical selected keys in first-seen group order.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Groupable
 {

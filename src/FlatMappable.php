@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Map each value to an iterable and concatenate its values into a reindexed sequence.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface FlatMappable
 {

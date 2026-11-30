@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Find the first matching entry's key, or null if none matches.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface KeySearchable
 {

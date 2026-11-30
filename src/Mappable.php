@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Transform values without constraining the output to the original generic value type.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Mappable
 {

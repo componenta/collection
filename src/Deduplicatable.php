@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Retain the first occurrence of each distinct value or selected identity.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Deduplicatable
 {

@@ -5,6 +5,23 @@ declare(strict_types=1);
 namespace Componenta\Collection\Tests\Types;
 
 use Componenta\Collection\Collection;
+use Componenta\Collection\Filterable;
+use Componenta\Collection\Rejectable;
+use Componenta\Collection\Mappable;
+use Componenta\Collection\FlatMappable;
+use Componenta\Collection\Reducible;
+use Componenta\Collection\Visitable;
+use Componenta\Collection\Searchable;
+use Componenta\Collection\KeySearchable;
+use Componenta\Collection\Quantifiable;
+use Componenta\Collection\Sortable;
+use Componenta\Collection\Partitionable;
+use Componenta\Collection\Deduplicatable;
+use Componenta\Collection\Chunkable;
+use Componenta\Collection\Groupable;
+use Componenta\Collection\Keyable;
+use Componenta\Collection\Extremable;
+use Componenta\Collection\NumericAggregatable;
 use Componenta\Collection\ListCollection;
 use Componenta\Collection\ValueConstraint;
 use function PHPStan\Testing\assertType;
@@ -119,4 +136,69 @@ function checkLazyGuardInference(iterable $raw): void
     assertType('Componenta\Collection\LazyCollection<string, mixed>', \Componenta\Collection\LazyCollection::once($raw));
     assertType('Componenta\Collection\Collection<string, int>', Collection::ofInts($raw));
     assertType('Componenta\Collection\ListCollection<string>', ListCollection::ofStrings($raw));
+}
+
+
+class BaseEntry
+{
+    public function __construct(public readonly int $id) {}
+}
+
+final class SpecializedEntry extends BaseEntry {}
+
+/**
+ * @param Filterable<array-key, BaseEntry>&Rejectable<array-key, BaseEntry>&Mappable<array-key, BaseEntry>&FlatMappable<array-key, BaseEntry> $source
+ */
+function acceptsBroadTransformations(Filterable&Rejectable&Mappable&FlatMappable $source): void
+{
+    $predicate = static fn (BaseEntry $value, int|string $key): bool => $value->id > 0;
+    $filtered = $source->filter($predicate);
+    $rejected = $source->reject($predicate);
+    $mapped = $source->map(static fn (BaseEntry $value): int => $value->id);
+    $checked = $source->mapTo(ValueConstraint::ints(), static fn (BaseEntry $value): mixed => $value->id);
+    $flattened = $source->flatMap(static fn (BaseEntry $value): array => [$value->id]);
+    foreach ($mapped as $value) {
+        assertType('int', $value);
+    }
+}
+
+/**
+ * @param Searchable<array-key, BaseEntry>&KeySearchable<array-key, BaseEntry>&Quantifiable<array-key, BaseEntry>&Reducible<array-key, BaseEntry>&Visitable<array-key, BaseEntry>&Extremable<BaseEntry>&NumericAggregatable<array-key, BaseEntry> $source
+ */
+function acceptsBroadReaders(Searchable&KeySearchable&Quantifiable&Reducible&Visitable&Extremable&NumericAggregatable $source): void
+{
+    $predicate = static fn (BaseEntry $value, int|string $key): bool => $value->id > 0;
+    assertType('Componenta\Collection\Tests\Types\BaseEntry', $source->find($predicate));
+    assertType('int|string|null', $source->findKey($predicate));
+    assertType('bool', $source->some($predicate));
+    assertType('int', $source->reduce(static fn (int $sum, BaseEntry $value): int => $sum + $value->id, 0));
+    $source->each(static function (BaseEntry $value): void {});
+    assertType('Componenta\Collection\Tests\Types\BaseEntry', $source->max(static fn (BaseEntry $a, BaseEntry $b): int => $a->id <=> $b->id));
+    assertType('float|int', $source->sum(static fn (BaseEntry $value): int => $value->id));
+}
+
+/**
+ * @param Sortable<array-key, BaseEntry>&Partitionable<array-key, BaseEntry>&Deduplicatable<array-key, BaseEntry>&Chunkable<array-key, BaseEntry>&Groupable<array-key, BaseEntry>&Keyable<array-key, BaseEntry> $source
+ */
+function acceptsBroadFiniteOperations(Sortable&Partitionable&Deduplicatable&Chunkable&Groupable&Keyable $source): void
+{
+    $sorted = $source->sort(static fn (BaseEntry $a, BaseEntry $b): int => $a->id <=> $b->id);
+    $parts = $source->partition(static fn (BaseEntry $value): bool => $value->id > 0);
+    $unique = $source->uniqueBy(static fn (BaseEntry $value): int => $value->id);
+    $chunks = $source->chunk(2);
+    $groups = $source->groupBy(static fn (BaseEntry $value): int => $value->id % 2);
+    $keyed = $source->keyBy(static fn (BaseEntry $value): int => $value->id);
+}
+
+function checkCapabilityVariance(): void
+{
+    $list = ListCollection::of(SpecializedEntry::class, [new SpecializedEntry(1)]);
+    $keyed = Collection::of(SpecializedEntry::class, ['id' => new SpecializedEntry(1)]);
+    foreach ([$list, $keyed] as $source) {
+        acceptsBroadTransformations($source);
+        acceptsBroadReaders($source);
+        acceptsBroadFiniteOperations($source);
+        acceptsBroadTransformations($source->lazy());
+        acceptsBroadReaders($source->lazy());
+    }
 }

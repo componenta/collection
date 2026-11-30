@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Stable ordering according to a caller-supplied comparator.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Sortable
 {

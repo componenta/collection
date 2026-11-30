@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Visit every element in traversal order.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Visitable
 {

@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Find the first matching value; null is a valid result, not a missing marker.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Searchable
 {

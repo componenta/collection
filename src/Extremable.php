@@ -7,7 +7,7 @@ namespace Componenta\Collection;
 /**
  * Return the first minimum or maximum by numeric ordering or an explicit comparator.
  *
- * @template TValue
+ * @template-covariant TValue
  */
 interface Extremable
 {

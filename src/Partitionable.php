@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Return two collections: matching entries, then nonmatching entries.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Partitionable
 {

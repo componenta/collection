@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Select matching entries; preserve the receiver's value type and collection semantics.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Filterable
 {

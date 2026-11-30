@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Test predicates with short-circuit evaluation; empty sequences satisfy every/none.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Quantifiable
 {

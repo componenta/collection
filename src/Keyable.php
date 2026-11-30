@@ -7,8 +7,8 @@ namespace Componenta\Collection;
 /**
  * Re-key a finite sequence by a selector; reject duplicate selected keys.
  *
- * @template TKey of array-key
- * @template TValue
+ * @template-covariant TKey of array-key
+ * @template-covariant TValue
  */
 interface Keyable
 {
