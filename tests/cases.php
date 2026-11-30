@@ -1210,6 +1210,62 @@ return [
         raises(InvalidArgumentException::class, static fn () => LazyCollection::once($badKeys(), $guard)->first());
         same(LazyCollection::from(static fn () => ['01' => 2], $guard)->toArray(), ['01' => 2]);
     },
+    'strict membership distinguishes canonical integer strings and arbitrary binary strings' => static function (): void {
+        $values = [
+            0, '0', '-0', '00', 1, '1', '01', '+1', -1, '-1', '-01',
+            PHP_INT_MAX, (string) PHP_INT_MAX, PHP_INT_MIN, (string) PHP_INT_MIN,
+            false, true, null, '', '2', 2, 0.0, -0.0, 1.0, -1.0,
+            "i1234567", "12345678", "sabcdefg", "fabcdefg", "00000000",
+        ];
+        // Float encodings can themselves be canonical integer strings.
+        // Include both the binary string and the represented float,
+        // along with every other type that could use the same array key.
+        foreach (["12345678", "00000000", "sabcdefg", "i1234567", "\0\0\0\0\0\0\0\0"] as $binary) {
+            $values[] = $binary;
+            $values[] = unpack('Evalue', $binary)['value'];
+        }
+        mt_srand(87123);
+        for ($i = 0; $i < 300; ++$i) {
+            $bits = pack('N2', mt_rand(0, 2147483647), mt_rand(0, 2147483647));
+            $values[] = $bits;
+            $values[] = unpack('Evalue', $bits)['value'];
+            $values[] = unpack('Evalue', $bits ^ "\x80\0\0\0\0\0\0\0")['value'];
+        }
+        $values[] = NAN;
+        $values[] = NAN;
+        $values[] = INF;
+        $values[] = -INF;
+
+        $items = [...$values, ...array_reverse($values)];
+        $source = Collection::from($items);
+        $expected = [];
+        foreach ($items as $key => $value) {
+            if (!in_array($value, $expected, true)) {
+                $expected[$key] = $value;
+            }
+        }
+        same(array_keys($source->unique()->toArray()), array_keys($expected));
+
+        foreach ([
+            array_filter($values, 'is_string'),
+            array_filter($values, 'is_int'),
+            array_filter($values, 'is_float'),
+            array_filter($values, static fn (mixed $value): bool => $value === null || is_bool($value)),
+            array_slice($values, 0, 26),
+        ] as $other) {
+            $matched = array_filter($items, static fn (mixed $value): bool => in_array($value, $other, true));
+            $unmatched = array_filter($items, static fn (mixed $value): bool => !in_array($value, $other, true));
+            same(array_keys($source->intersect($other)->toArray()), array_keys($matched));
+            same(array_keys($source->diff($other)->toArray()), array_keys($unmatched));
+        }
+    },
+    'strict index retains distinct long strings without conflating equal prefixes' => static function (): void {
+        $prefix = str_repeat("abc\0", 4096);
+        $items = [$prefix, $prefix . '1', $prefix . '2', $prefix, $prefix . '1', $prefix . "\0"];
+        same(ListCollection::from($items)->unique()->toList(), [$prefix, $prefix . '1', $prefix . '2', $prefix . "\0"]);
+        same(ListCollection::from($items)->intersect([$prefix, $prefix . '2'])->toList(), [$prefix, $prefix . '2', $prefix]);
+        same(ListCollection::from($items)->diff([$prefix, $prefix . '2'])->toList(), [$prefix . '1', $prefix . '1', $prefix . "\0"]);
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

@@ -102,4 +102,12 @@ final class CollectionBench
         $other = range(5000, 15000);
         $result = $this->collection->intersect($other);
     }
+
+    #[Bench\BeforeMethods('setUp')]
+    public function benchUniqueLongStrings(): void
+    {
+        $prefix = str_repeat('x', 4096);
+        $input = array_map(static fn (int $n): string => $prefix . $n, $this->input);
+        $result = ListCollection::from($input)->unique();
+    }
 }
