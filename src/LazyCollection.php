@@ -7,10 +7,10 @@ namespace Componenta\Collection;
 use Closure;
 use Componenta\Collection\Internal\Keys;
 use Componenta\Collection\Internal\Aggregation;
+use Componenta\Collection\Internal\OneShotSource;
 use Generator;
 use InvalidArgumentException;
 use IteratorAggregate;
-use LogicException;
 use OutOfBoundsException;
 use Traversable;
 use UnderflowException;
@@ -65,21 +65,7 @@ final readonly class LazyCollection implements IteratorAggregate
      */
     public static function once(iterable $source, ?ValueConstraint $constraint = null): self
     {
-        /** @var iterable<K, V>|null $remaining */
-        $remaining = $source;
-        /** @var Closure(): iterable<K, V> $factory */
-        $factory = static function () use (&$remaining): iterable {
-            if ($remaining === null) {
-                throw new LogicException('This source can only be traversed once.');
-            }
-
-            $current = $remaining;
-            $remaining = null;
-
-            return $current;
-        };
-
-        return self::from($factory, $constraint);
+        return self::from((new OneShotSource($source))->acquire(...), $constraint);
     }
 
     /** @return Generator<TKey, TValue> */
