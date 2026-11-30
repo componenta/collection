@@ -118,7 +118,7 @@ trait Aggregation
                 continue;
             }
 
-            $order = $compare($value, $best[0]);
+            $order = Callbacks::compare($compare, $value, $best[0]);
             if ($maximum ? $order > 0 : $order < 0) {
                 $best = [$value];
             }

@@ -6,6 +6,7 @@ namespace Componenta\Collection;
 
 use Closure;
 use Componenta\Collection\Internal\Keys;
+use Componenta\Collection\Internal\Callbacks;
 use Componenta\Collection\Internal\Aggregation;
 use Componenta\Collection\Internal\OneShotSource;
 use Generator;
@@ -35,7 +36,6 @@ final readonly class LazyCollection implements IteratorAggregate
     private function __construct(
         private Closure $factory,
         public ?ValueConstraint $constraint,
-        private bool $validate,
     ) {
     }
 
@@ -50,7 +50,15 @@ final readonly class LazyCollection implements IteratorAggregate
      */
     public static function from(callable $factory, ?ValueConstraint $constraint = null): self
     {
-        return new self(Closure::fromCallable($factory), $constraint, true);
+        $source = static function () use ($factory, $constraint): iterable {
+            foreach (Callbacks::source($factory) as $key => $value) {
+                Keys::check($key);
+                $constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
+                yield $key => $value;
+            }
+        };
+
+        return new self($source, $constraint);
     }
 
     /**
@@ -71,14 +79,7 @@ final readonly class LazyCollection implements IteratorAggregate
     /** @return Generator<TKey, TValue> */
     public function getIterator(): Generator
     {
-        foreach (($this->factory)() as $key => $value) {
-            Keys::check($key);
-            if ($this->validate) {
-                $this->constraint?->check($value); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
-            }
-
-            yield $key => $value;
-        }
+        yield from ($this->factory)();
     }
 
     /**
@@ -93,7 +94,7 @@ final readonly class LazyCollection implements IteratorAggregate
             foreach ($this as $key => $value) {
                 yield $key => $mapper($value, $key);
             }
-        }, null, false);
+        }, null);
     }
 
     /**
@@ -105,16 +106,18 @@ final readonly class LazyCollection implements IteratorAggregate
     #[\NoDiscard]
     public function mapTo(ValueConstraint $constraint, callable $mapper): self
     {
-        return new self(function () use ($mapper): iterable {
+        return new self(function () use ($mapper, $constraint): iterable {
             foreach ($this as $key => $value) {
-                yield $key => $mapper($value, $key);
+                $mapped = $mapper($value, $key);
+                $constraint->check($mapped); // @phpstan-ignore method.alreadyNarrowedType (Runtime validation is independent of PHPDoc.)
+                yield $key => $mapped;
             }
-        }, $constraint, true);
+        }, $constraint);
     }
 
     /**
      * @template R
-     * @param callable(TValue, TKey): iterable<array-key, R> $mapper
+     * @param callable(TValue, TKey): iterable<mixed, R> $mapper
      * @return self<int, R>
      */
     #[\NoDiscard]
@@ -122,11 +125,11 @@ final readonly class LazyCollection implements IteratorAggregate
     {
         return new self(function () use ($mapper): iterable {
             foreach ($this as $key => $value) {
-                foreach ($mapper($value, $key) as $mapped) {
+                foreach (Callbacks::flatMap($mapper, $value, $key) as $mapped) {
                     yield $mapped;
                 }
             }
-        }, null, false);
+        }, null);
     }
 
     /**
@@ -138,11 +141,11 @@ final readonly class LazyCollection implements IteratorAggregate
     {
         return new self(function () use ($predicate): iterable {
             foreach ($this as $key => $value) {
-                if ($predicate($value, $key)) {
+                if (Callbacks::predicate($predicate, $value, $key)) {
                     yield $key => $value;
                 }
             }
-        }, $this->constraint, false);
+        }, $this->constraint);
     }
 
     /**
@@ -152,7 +155,7 @@ final readonly class LazyCollection implements IteratorAggregate
     #[\NoDiscard]
     public function reject(callable $predicate): self
     {
-        return $this->filter(static fn (mixed $value, int|string $key): bool => !$predicate($value, $key));
+        return $this->filter(static fn (mixed $value, int|string $key): bool => !Callbacks::predicate($predicate, $value, $key));
     }
 
     /** @return self<TKey, TValue> */
@@ -175,7 +178,7 @@ final readonly class LazyCollection implements IteratorAggregate
                     return;
                 }
             }
-        }, $this->constraint, false);
+        }, $this->constraint);
     }
 
     /** @return self<TKey, TValue> */
@@ -196,7 +199,7 @@ final readonly class LazyCollection implements IteratorAggregate
 
                 yield $key => $value;
             }
-        }, $this->constraint, false);
+        }, $this->constraint);
     }
 
     /** @return self<int, TValue> */
@@ -207,7 +210,7 @@ final readonly class LazyCollection implements IteratorAggregate
             foreach ($this as $value) {
                 yield $value;
             }
-        }, $this->constraint, false);
+        }, $this->constraint);
     }
 
     /**
@@ -217,7 +220,7 @@ final readonly class LazyCollection implements IteratorAggregate
     public function find(callable $predicate): mixed
     {
         foreach ($this as $key => $value) {
-            if ($predicate($value, $key)) {
+            if (Callbacks::predicate($predicate, $value, $key)) {
                 return $value;
             }
         }
@@ -239,7 +242,7 @@ final readonly class LazyCollection implements IteratorAggregate
     public function some(callable $predicate): bool
     {
         foreach ($this as $key => $value) {
-            if ($predicate($value, $key)) {
+            if (Callbacks::predicate($predicate, $value, $key)) {
                 return true;
             }
         }
@@ -257,7 +260,7 @@ final readonly class LazyCollection implements IteratorAggregate
     public function every(callable $predicate): bool
     {
         foreach ($this as $key => $value) {
-            if (!$predicate($value, $key)) {
+            if (!Callbacks::predicate($predicate, $value, $key)) {
                 return false;
             }
         }
@@ -307,12 +310,23 @@ final readonly class LazyCollection implements IteratorAggregate
     /** @return array<TKey, TValue> */
     public function toArray(): array
     {
-        return $this->collect()->toArray();
+        $items = [];
+        foreach ($this as $key => $value) {
+            Keys::absent($items, $key);
+            $items[$key] = $value;
+        }
+
+        return $items;
     }
 
     /** @return list<TValue> */
     public function toList(): array
     {
-        return $this->collectList()->toArray();
+        $items = [];
+        foreach ($this as $value) {
+            $items[] = $value;
+        }
+
+        return $items;
     }
 }

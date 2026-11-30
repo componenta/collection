@@ -6,6 +6,7 @@ namespace Componenta\Collection;
 
 use ArrayIterator;
 use Componenta\Collection\Internal\Keys;
+use Componenta\Collection\Internal\Callbacks;
 use Componenta\Collection\Internal\Aggregation;
 use InvalidArgumentException;
 use OutOfBoundsException;
@@ -238,7 +239,7 @@ final readonly class Collection implements CollectionInterface
     public function findKey(callable $predicate): int|string|null
     {
         foreach ($this->items as $key => $value) {
-            if ($predicate($value, $key)) {
+            if (Callbacks::predicate($predicate, $value, $key)) {
                 return $key;
             }
         }
@@ -273,7 +274,7 @@ final readonly class Collection implements CollectionInterface
     public function every(callable $predicate): bool
     {
         foreach ($this->items as $key => $value) {
-            if (!$predicate($value, $key)) {
+            if (!Callbacks::predicate($predicate, $value, $key)) {
                 return false;
             }
         }
@@ -355,7 +356,7 @@ final readonly class Collection implements CollectionInterface
 
     /**
      * @template R
-     * @param callable(TValue, TKey): iterable<array-key, R> $mapper
+     * @param callable(TValue, TKey): iterable<mixed, R> $mapper
      * @return ListCollection<R>
      */
     #[\NoDiscard]
@@ -363,7 +364,7 @@ final readonly class Collection implements CollectionInterface
     {
         $values = [];
         foreach ($this->items as $key => $value) {
-            foreach ($mapper($value, $key) as $mapped) {
+            foreach (Callbacks::flatMap($mapper, $value, $key) as $mapped) {
                 $values[] = $mapped;
             }
         }
@@ -378,7 +379,14 @@ final readonly class Collection implements CollectionInterface
     #[\NoDiscard]
     public function filter(callable $predicate): self
     {
-        return new self(array_filter($this->items, $predicate, ARRAY_FILTER_USE_BOTH), $this->constraint);
+        $items = [];
+        foreach ($this->items as $key => $value) {
+            if (Callbacks::predicate($predicate, $value, $key)) {
+                $items[$key] = $value;
+            }
+        }
+
+        return new self($items, $this->constraint);
     }
 
     /**
@@ -388,7 +396,7 @@ final readonly class Collection implements CollectionInterface
     #[\NoDiscard]
     public function reject(callable $predicate): self
     {
-        return $this->filter(static fn (mixed $value, int|string $key): bool => !$predicate($value, $key));
+        return $this->filter(static fn (mixed $value, int|string $key): bool => !Callbacks::predicate($predicate, $value, $key));
     }
 
     /**
@@ -469,7 +477,7 @@ final readonly class Collection implements CollectionInterface
         $yes = [];
         $no = [];
         foreach ($this->items as $key => $value) {
-            if ($predicate($value, $key)) {
+            if (Callbacks::predicate($predicate, $value, $key)) {
                 $yes[$key] = $value;
             } else {
                 $no[$key] = $value;
@@ -530,7 +538,7 @@ final readonly class Collection implements CollectionInterface
     public function sort(callable $compare): self
     {
         $items = $this->items;
-        uasort($items, $compare);
+        uasort($items, Callbacks::comparator($compare));
 
         return new self($items, $this->constraint);
     }
@@ -551,7 +559,7 @@ final readonly class Collection implements CollectionInterface
         foreach ($this->items as $key => $value) {
             $keys[$key] = $selector($value, $key);
         }
-        uasort($keys, $compare);
+        uasort($keys, Callbacks::comparator($compare));
 
         $items = [];
         foreach ($keys as $key => $_) {
@@ -639,7 +647,7 @@ final readonly class Collection implements CollectionInterface
             $identity = $selector($value, $key);
             Keys::check($identity);
             if (!isset($seen[$identity])) {
-                $seen[$identity] = true;
+                $seen[$identity] = $key;
                 $items[$key] = $value;
             }
         }

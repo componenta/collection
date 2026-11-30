@@ -317,7 +317,7 @@ final readonly class ListCollection implements CollectionInterface
 
     /**
      * @template R
-     * @param callable(TValue, int): iterable<array-key, R> $mapper
+     * @param callable(TValue, int): iterable<mixed, R> $mapper
      * @return self<R>
      */
     #[\NoDiscard]

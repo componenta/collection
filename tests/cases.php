@@ -35,7 +35,7 @@ function same(mixed $actual, mixed $expected): void
 }
 
 /** @param class-string<Throwable> $type */
-function raises(string $type, callable $action): void
+function raises(string $type, callable $action, ?string $message = null): void
 {
     try {
         $action();
@@ -44,6 +44,9 @@ function raises(string $type, callable $action): void
             throw new RuntimeException('Expected ' . $type . ', got ' . $e::class, previous: $e);
         }
         same($e instanceof $type, true);
+        if ($message !== null) {
+            same($e->getMessage(), $message);
+        }
         return;
     }
     throw new RuntimeException('Expected exception: ' . $type);
@@ -133,7 +136,8 @@ return [
             same($constraint->accepts($valid), true);
             same($constraint->accepts($invalid), false);
             $constraint->check($valid);
-            raises(TypeMismatchException::class, static fn () => $constraint->check($invalid));
+            raises(TypeMismatchException::class, static fn () => $constraint->check($invalid),
+                'Expected ' . $label . ', got ' . get_debug_type($invalid) . '.');
             $c = Collection::checked($constraint, ['value' => $valid]);
             same($c->first(), $valid);
             raises(TypeMismatchException::class, static fn () => $c->with('other', $invalid));
@@ -145,7 +149,8 @@ return [
         same($nullable->accepts(null), true);
         same($nullable->accepts(1), true);
         same($nullable->accepts('1'), false);
-        raises(InvalidArgumentException::class, static fn () => ValueConstraint::instanceOf('Componenta\\Missing\\Unknown'));
+        raises(InvalidArgumentException::class, static fn () => ValueConstraint::instanceOf('Componenta\\Missing\\Unknown'),
+            'Unknown class or interface: Componenta\\Missing\\Unknown');
         raises(InvalidArgumentException::class, static fn () => ValueConstraint::matching('', static fn () => true));
         $positive = ValueConstraint::matching('positive int', static fn (mixed $v): bool => is_int($v) && $v > 0);
         same($positive->accepts(1), true);
@@ -596,6 +601,120 @@ return [
             same($e, $error);
         }
         raises(LogicException::class, static fn () => $source->average());
+    },
+    'callback arguments and results are strict in all collection families' => static function (): void {
+        foreach ([
+            Collection::from(['1', '2']),
+            ListCollection::from(['1', '2']),
+            LazyCollection::from(static fn () => ['1', '2']),
+        ] as $collection) {
+            $integerPredicate = static fn (int $value): bool => $value > 0;
+            $wrongResult = static fn () => 1;
+            foreach (['filter', 'reject', 'find', 'some', 'every', 'none'] as $method) {
+                raises(TypeError::class, static function () use ($collection, $method, $integerPredicate): void {
+                    $result = $collection->$method($integerPredicate);
+                    if ($result instanceof LazyCollection) {
+                        $result->toList();
+                    }
+                });
+                raises(TypeError::class, static function () use ($collection, $method, $wrongResult): void {
+                    $result = $collection->$method($wrongResult);
+                    if ($result instanceof LazyCollection) {
+                        $result->toList();
+                    }
+                });
+            }
+
+            $integerCompare = static fn (int $a, int $b): int => $a <=> $b;
+            raises(TypeError::class, static fn () => $collection->min($integerCompare));
+            raises(TypeError::class, static fn () => $collection->max(static fn () => true));
+            foreach ([7, new stdClass()] as $invalid) {
+                raises(TypeError::class, static fn () => $collection->flatMap(static fn () => $invalid)->toList());
+            }
+            if (!$collection instanceof LazyCollection) {
+                raises(TypeError::class, static fn () => $collection->partition($integerPredicate));
+                raises(TypeError::class, static fn () => $collection->partition($wrongResult));
+                raises(TypeError::class, static fn () => $collection->sort($integerCompare));
+                raises(TypeError::class, static fn () => $collection->sort(static fn () => false));
+                raises(TypeError::class, static fn () => $collection->sortBy(static fn ($v) => $v, $integerCompare));
+                raises(TypeError::class, static fn () => $collection->findKey($wrongResult));
+            }
+        }
+        foreach ([7, new stdClass(), null] as $invalidSource) {
+            $sequence = LazyCollection::from(static fn () => $invalidSource);
+            raises(TypeError::class, static fn () => $sequence->toList());
+        }
+    },
+    'canonical key policy agrees with PHP array keys at native boundaries' => static function (): void {
+        $keys = [
+            0, 1, -1, PHP_INT_MIN, PHP_INT_MAX, '', '0', '-0', '00', '01',
+            '-01', '+1', '1', '-1', '1.0', ' 1', '1 ', '1e10', '0x1',
+            (string) PHP_INT_MIN, (string) PHP_INT_MAX,
+            (string) PHP_INT_MAX . '0', (string) PHP_INT_MIN . '0', "\0", "1\0",
+            '９', "\t1", "1\n", '9223372036854775808', '-9223372036854775809',
+        ];
+        mt_srand(60128);
+        for ($i = 0; $i < 300; ++$i) {
+            $key = '';
+            for ($n = mt_rand(0, 30); $n > 0; --$n) {
+                $key .= '0123456789-+e .z'[mt_rand(0, 15)];
+            }
+            $keys[] = $key;
+        }
+
+        foreach ($keys as $key) {
+            $native = array_key_first([$key => 1]);
+            if ($native === $key) {
+                same(Collection::from(entries([[$key, 1]]))->toArray(), [$key => 1]);
+                same(LazyCollection::from(static fn () => entries([[$key, 1]]))->toArray(), [$key => 1]);
+            } else {
+                raises(InvalidArgumentException::class, static fn () => Collection::from(entries([[$key, 1]])));
+                raises(InvalidArgumentException::class, static fn () => LazyCollection::from(static fn () => entries([[$key, 1]]))->toArray());
+            }
+        }
+    },
+    'all checked insertion paths reject noncanonical keys and unchecked updates remain usable' => static function (): void {
+        $checked = Collection::ofInts(['a' => 1]);
+        $badKeys = static fn (): Generator => entries([['1', 2]]);
+        raises(InvalidArgumentException::class, static fn () => Collection::ofInts($badKeys()));
+        raises(InvalidArgumentException::class, static fn () => $checked->merge($badKeys()));
+        raises(InvalidArgumentException::class, static fn () => $checked->concat($badKeys()));
+        raises(InvalidArgumentException::class, static fn () => $checked->keyBy(static fn () => true));
+        $plain = Collection::from(['a' => null]);
+        same($plain->with('b', 2)->toArray(), ['a' => null, 'b' => 2]);
+        same($plain->merge(['a' => 3])->toArray(), ['a' => 3]);
+        same($plain->concat(['b' => 2])->toArray(), ['a' => null, 'b' => 2]);
+        same($plain->chunk(1)->first()->toArray(), ['a' => null]);
+        same(ListCollection::from([1, 2])->chunk(1)->map(static fn (ListCollection $c) => $c->toArray())->toList(), [[1], [2]]);
+    },
+    'lazy pipelines validate at their boundaries and preserve deferred semantics' => static function (): void {
+        $checks = 0;
+        $constraint = ValueConstraint::matching('int', static function (mixed $value) use (&$checks): bool {
+            ++$checks;
+            return is_int($value);
+        });
+        $source = LazyCollection::from(static fn () => ['a' => 1, 'b' => 2, 'c' => 3], $constraint);
+        $pipeline = $source->skip(1)->filter(static fn () => true)->values()->take(1);
+        same($checks, 0);
+        same($pipeline->toList(), [2]);
+        same($checks, 2);
+        same($pipeline->toArray(), [2]);
+        same($checks, 4);
+        $mappedChecks = 0;
+        $mappedConstraint = ValueConstraint::matching('string', static function (mixed $value) use (&$mappedChecks): bool {
+            ++$mappedChecks;
+            return is_string($value);
+        });
+        $mapped = $source->mapTo($mappedConstraint, static fn (int $n): string => (string) $n);
+        same($mapped->filter(static fn () => true)->take(2)->toList(), ['1', '2']);
+        same($checks, 6);
+        same($mappedChecks, 2);
+        same($source->some(static fn () => false), false);
+        same($source->some(static fn () => true), true);
+        $nested = static fn (): Generator => entries([[null, 1], [new stdClass(), 2], ['x', 3]]);
+        same(Collection::from([1])->flatMap($nested)->toList(), [1, 2, 3]);
+        same(ListCollection::from([1])->flatMap($nested)->toList(), [1, 2, 3]);
+        same(LazyCollection::from(static fn () => [1])->flatMap($nested)->toList(), [1, 2, 3]);
     },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);

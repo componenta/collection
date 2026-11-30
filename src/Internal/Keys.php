@@ -15,7 +15,7 @@ final class Keys
      */
     public static function check(mixed $key): void
     {
-        if ((!is_int($key) && !is_string($key)) || array_key_first([$key => true]) !== $key) {
+        if (!is_int($key) && (!is_string($key) || (string) (int) $key === $key)) {
             throw new InvalidArgumentException('Expected a canonical PHP array key.');
         }
     }
