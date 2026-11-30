@@ -1,0 +1,56 @@
+# Behavioral contracts
+
+## Eager collections
+
+Input is consumed once and copied at the top level. Iterators are independent. Returned arrays are shallow snapshots; referenced objects and nested references are not deep-copied. Predicate callbacks receive (value, key); reducers receive (accumulator, value, key); comparators receive (left, right). Wrap built-in functions that cannot accept the additional key argument in a closure. Callbacks must obey their documented signatures. Exceptions propagate. No partially updated collection is returned.
+
+| Operation | Keyed collection | List |
+| --- | --- | --- |
+| from / checked / of | Preserve canonical keys; reject collisions | Discard input keys, append values |
+| get / getOrDefault / has | Missing get throws; default only for absent key | Same for index |
+| first / last | Throw UnderflowException when empty | Same |
+| find / findKey | First match; find throws on absence, findKey returns null | Same |
+| contains | Strict identity/value comparison (===) | Same |
+| some / every / none | Short-circuit; empty: false / true / true | Same |
+| with | Replace or insert by key | Replace existing index only |
+| withAdded / withAddedAll | Use explicit key with / concat | Append one / many |
+| without / clear | Preserve remaining keys | Reindex |
+| map / mapTo | Preserve keys; change generic type | Same; sequential indices |
+| flatMap | Flatten values one level, discard nested keys, return list | Same |
+| filter / reject | Preserve keys and constraint | Reindex |
+| reduce / each | Traversal order, explicit initial accumulator / effect | Same |
+| take / skip | Nonnegative counts; preserve keys | Reindex |
+| slice | Native array_slice offset/length semantics, including negatives | Reindex |
+| chunk | Positive size; list of keyed collections | List of lists |
+| partition | Pair: matching then nonmatching | Pair of lists |
+| groupBy | Canonical group key, first-seen group order | Keyed groups of lists |
+| keyBy | Canonical selected key; reject collision | Return keyed collection |
+| sort | Stable, explicit comparator | Reindex |
+| sortBy | Evaluate selector once per item, stable comparator of selected values | Reindex |
+| reverse | Reverse order, preserve keys | Reindex |
+| concat | Reject duplicates across both sources | Append values |
+| merge | Right-hand overwrite; preserve first insertion position | Use concat |
+| unique | Strict equality; preserve first occurrence | Reindex |
+| uniqueBy | Canonical key selected once per item | Reindex |
+| intersect / diff | Strict value membership, preserve all qualifying occurrences | Reindex |
+| keys / values / reindexed | Key list / value list / keyed collection with list indices | Already indexed |
+| toArray / toList | Preserve keys / discard keys | Both return a list |
+| lazy | Lazy view over finite snapshot | Same |
+
+Array keys must be integers or strings whose representation is preserved by PHP arrays. For example, a generator key "1" is rejected, but "01" is accepted; a native array literal already normalizes "1" to integer 1. Duplicate key errors use DuplicateKeyException. Type mismatch errors use TypeMismatchException. Invalid size/key errors use InvalidArgumentException.
+
+The read-only interface intentionally excludes transformation methods; clients requiring only traversal should accept iterable or the minimal interface. Concrete classes are final; domain collections should use composition.
+
+Runtime constraints are strict native predicates: an int is not a float, a function-name string is still a string. Class constraints accept subclasses and interface implementations, including enums. A custom predicate must be pure and stable; a predicate returning a non-boolean value is rejected. The constraint cannot guarantee deep immutability or arbitrary stateful domain invariants. Selection/sorting preserve guards; mapping changes them explicitly. Serialization of closures is not supported.
+
+## Lazy collections
+
+The factory is invoked on the first pull of each iterator, not when constructing a pipeline. The repeatable factory must provide independent traversal. A one-shot source may be traversed only once, including after abandonment or error; even derived pipelines share the lease. take(0) does not acquire it. take(n) does not request item n+1. Operations retain keys until values() or flatMap() reindexes. Duplicate keys can be traversed, but collecting into a keyed collection rejects them; list materialization preserves all values. Noncanonical keys are rejected during traversal. A checked lazy sequence validates at its input or mapTo stage; checked materialization validates again to establish the finite collection invariant.
+
+Supported lazy operations: map, mapTo, flatMap, filter, reject, take, skip, values, first, find, some, every, none, reduce, each, collect, collectList, toArray, toList. No count, random access, sort or unbounded caching. Use take before materializing potentially infinite sources. Source and callback exceptions propagate.
+
+## Complexity
+
+Eager lookup is amortized O(1), traversal and ordinary transformations O(n), stable sorting O(n log n), uniqueBy and grouping amortized O(n) plus callback costs. Strict equality over arbitrary values makes unique O(n²) worst-case and intersect/diff O(n*m). Structural updates copy PHP arrays when modified; use withAddedAll or concat rather than repeated per-item immutable appends. Lazy map/filter/take retain no full result, with memory bounded by the source, callbacks and pipeline depth. Materialization uses O(n) memory.
+
+Numeric sums/averages, mutable collections, sets, queues, stacks, memoization and domain-specific collection subclasses are intentionally outside the initial implementation. Use reduce with an explicit arithmetic policy until a dedicated numeric integration is designed.

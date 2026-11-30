@@ -1,0 +1,34 @@
+{
+    "name": "componenta/collection",
+    "description": "Immutable, generic and optionally runtime-checked collections for PHP.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.5",
+        "componenta/arrayable": "^1.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.0",
+        "phpbench/phpbench": "^1.7",
+        "phpstan/phpstan": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Componenta\\Collection\\": "src/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "@php vendor/bin/pest",
+        "analyse": "@php vendor/bin/phpstan analyse --no-progress",
+        "coverage": "@php vendor/bin/pest --coverage --min=90",
+        "mutate": "@php vendor/bin/pest --mutate --everything --min=90",
+        "bench": "@php vendor/bin/phpbench run --report=aggregate",
+        "test:standalone": "@php tests/verify.php"
+    }
+}

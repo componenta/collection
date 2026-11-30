@@ -1,0 +1,476 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Collection\Collection;
+use Componenta\Collection\CollectionInterface;
+use Componenta\Collection\DuplicateKeyException;
+use Componenta\Collection\LazyCollection;
+use Componenta\Collection\ListCollection;
+use Componenta\Collection\TypeMismatchException;
+use Componenta\Collection\ValueConstraint;
+
+final class CollectionFixture
+{
+    public function __construct(public readonly int $id) {}
+}
+
+interface CollectionFixtureContract {}
+final class CollectionFixtureImplementation implements CollectionFixtureContract {}
+enum CollectionFixtureEnum { case One; }
+
+function same(mixed $actual, mixed $expected): void
+{
+    if (defined('COLLECTION_PEST_TESTS')) {
+        \PHPUnit\Framework\Assert::assertSame($expected, $actual);
+        return;
+    }
+    if ($actual !== $expected) {
+        throw new RuntimeException('Unexpected result: ' . var_export($actual, true) . '; expected ' . var_export($expected, true));
+    }
+}
+
+/** @param class-string<Throwable> $type */
+function raises(string $type, callable $action): void
+{
+    try {
+        $action();
+    } catch (Throwable $e) {
+        if (!$e instanceof $type) {
+            throw new RuntimeException('Expected ' . $type . ', got ' . $e::class, previous: $e);
+        }
+        same($e instanceof $type, true);
+        return;
+    }
+    throw new RuntimeException('Expected exception: ' . $type);
+}
+
+/** @return Generator<int|string, mixed> */
+function entries(array $pairs): Generator
+{
+    foreach ($pairs as [$key, $value]) {
+        yield $key => $value;
+    }
+}
+
+return [
+    'keyed collection keeps order, keys, null and snapshots the input' => static function (): void {
+        $original = null;
+        $input = ['null' => &$original, 9 => false, -1 => 'end'];
+        $c = Collection::from($input);
+        $original = 42;
+        same($c instanceof CollectionInterface, true);
+        same($c->toArray(), ['null' => null, 9 => false, -1 => 'end']);
+        same(iterator_to_array($c), $c->toArray());
+        same($c->toList(), [null, false, 'end']);
+        same(count($c), 3);
+        same($c->isEmpty(), false);
+        same($c->has('null'), true);
+        same($c->has('missing'), false);
+        same($c->get('null'), null);
+        same($c->getOrDefault('null', 10), null);
+        same($c->getOrDefault('missing', 10), 10);
+        same($c->getOrDefault('missing'), null);
+        same($c->first(), null);
+        same($c->last(), 'end');
+        raises(OutOfBoundsException::class, static fn () => $c->get('missing'));
+        $copy = $c->toArray();
+        $copy['null'] = 1;
+        same($c->first(), null);
+        $a = $c->getIterator();
+        $b = $c->getIterator();
+        $a->next();
+        same($a->key(), 9);
+        same($b->key(), 'null');
+    },
+    'empty collection has precise lookup and predicate semantics' => static function (): void {
+        $empty = Collection::from();
+        same($empty->count(), 0);
+        same($empty->isEmpty(), true);
+        same($empty->has(0), false);
+        same($empty->getOrDefault(0, 'default'), 'default');
+        same($empty->some(static fn () => true), false);
+        same($empty->none(static fn () => true), true);
+        same($empty->every(static fn () => false), true);
+        same($empty->findKey(static fn () => true), null);
+        same($empty->reduce(static fn () => 99, 7), 7);
+        raises(UnderflowException::class, static fn () => $empty->first());
+        raises(UnderflowException::class, static fn () => $empty->last());
+        raises(OutOfBoundsException::class, static fn () => $empty->find(static fn () => true));
+    },
+    'reject ambiguous and duplicate keys instead of silently losing values' => static function (): void {
+        raises(DuplicateKeyException::class, static fn () => Collection::from(entries([['a', null], ['a', 2]])));
+        raises(DuplicateKeyException::class, static fn () => Collection::ofInts(entries([[1, 1], [1, 2]])));
+        raises(InvalidArgumentException::class, static fn () => Collection::from(entries([['12', 1]])));
+        raises(InvalidArgumentException::class, static fn () => Collection::from(entries([[null, 1]])));
+        raises(InvalidArgumentException::class, static fn () => Collection::from(entries([[true, 1]])));
+        raises(InvalidArgumentException::class, static fn () => Collection::from(entries([[new stdClass(), 1]])));
+        $c = Collection::from(['01' => 'a', 1 => 'b', '' => 'c']);
+        same($c->toArray(), ['01' => 'a', 1 => 'b', '' => 'c']);
+        raises(InvalidArgumentException::class, static fn () => $c->get('1'));
+        raises(InvalidArgumentException::class, static fn () => $c->with('1', 'x'));
+        raises(InvalidArgumentException::class, static fn () => $c->keyBy(static fn () => '1'));
+        raises(InvalidArgumentException::class, static fn () => $c->groupBy(static fn () => '1'));
+        raises(DuplicateKeyException::class, static fn () => $c->keyBy(static fn () => 'same'));
+    },
+    'value constraints distinguish scalar types and support class interfaces and enums' => static function (): void {
+        foreach ([
+            [ValueConstraint::strings(), 'strlen', 1, 'string'],
+            [ValueConstraint::ints(), 1, 1.0, 'int'],
+            [ValueConstraint::floats(), 1.0, 1, 'float'],
+            [ValueConstraint::bools(), false, 0, 'bool'],
+            [ValueConstraint::arrays(), [], new ArrayObject(), 'array'],
+            [ValueConstraint::objects(), new stdClass(), [], 'object'],
+            [ValueConstraint::nulls(), null, false, 'null'],
+            [ValueConstraint::instanceOf(CollectionFixtureContract::class), new CollectionFixtureImplementation(), new stdClass(), CollectionFixtureContract::class],
+            [ValueConstraint::instanceOf(CollectionFixtureEnum::class), CollectionFixtureEnum::One, 1, CollectionFixtureEnum::class],
+        ] as [$constraint, $valid, $invalid, $label]) {
+            same($constraint->description, $label);
+            same($constraint->accepts($valid), true);
+            same($constraint->accepts($invalid), false);
+            $constraint->check($valid);
+            raises(TypeMismatchException::class, static fn () => $constraint->check($invalid));
+            $c = Collection::checked($constraint, ['value' => $valid]);
+            same($c->first(), $valid);
+            raises(TypeMismatchException::class, static fn () => $c->with('other', $invalid));
+            raises(TypeMismatchException::class, static fn () => Collection::checked($constraint, [$invalid]));
+        }
+
+        $nullable = ValueConstraint::ints()->nullable();
+        same($nullable->description, 'int|null');
+        same($nullable->accepts(null), true);
+        same($nullable->accepts(1), true);
+        same($nullable->accepts('1'), false);
+        raises(InvalidArgumentException::class, static fn () => ValueConstraint::instanceOf('Componenta\\Missing\\Unknown'));
+        raises(InvalidArgumentException::class, static fn () => ValueConstraint::matching('', static fn () => true));
+        $positive = ValueConstraint::matching('positive int', static fn (mixed $v): bool => is_int($v) && $v > 0);
+        same($positive->accepts(1), true);
+        same($positive->accepts(0), false);
+        raises(UnexpectedValueException::class, static fn () => ValueConstraint::matching('invalid', static fn () => 1)->accepts(1));
+        $error = new RuntimeException('predicate error');
+        try {
+            ValueConstraint::matching('throws', static fn () => throw $error)->accepts(1);
+            throw new LogicException('Expected predicate to throw');
+        } catch (RuntimeException $e) {
+            same($e, $error);
+        }
+    },
+    'convenience factories keep the runtime type even when empty' => static function (): void {
+        $object = new CollectionFixture(1);
+        foreach ([
+            [Collection::of(CollectionFixture::class, ['a' => $object]), $object],
+            [Collection::ofStrings(['a']), 'a'],
+            [Collection::ofInts([1]), 1],
+            [Collection::ofFloats([1.5]), 1.5],
+            [Collection::ofBools([true]), true],
+            [Collection::ofArrays([[1]]), [1]],
+            [Collection::ofObjects([$object]), $object],
+            [ListCollection::of(CollectionFixture::class, ['a' => $object]), $object],
+            [ListCollection::ofStrings(['a']), 'a'],
+            [ListCollection::ofInts([1]), 1],
+            [ListCollection::ofFloats([1.5]), 1.5],
+            [ListCollection::ofBools([true]), true],
+            [ListCollection::ofArrays([[1]]), [1]],
+            [ListCollection::ofObjects([$object]), $object],
+        ] as [$collection, $value]) {
+            same($collection->first(), $value);
+            same($collection->count(), 1);
+            same($collection->clear()->isEmpty(), true);
+        }
+        raises(TypeMismatchException::class, static fn () => ListCollection::ofInts()->withAdded('bad'));
+        raises(TypeMismatchException::class, static fn () => Collection::ofInts()->with(0, 'bad'));
+    },
+    'keyed updates are immutable, strict and atomic' => static function (): void {
+        $c = Collection::ofInts(['a' => 1, 4 => 2]);
+        same($c->with('a', 3)->with('b', 4)->toArray(), ['a' => 3, 4 => 2, 'b' => 4]);
+        same($c->without('a')->toArray(), [4 => 2]);
+        same($c->without('missing'), $c);
+        same($c->merge(['a' => 9, 8 => 10])->toArray(), ['a' => 9, 4 => 2, 8 => 10]);
+        same($c->concat(['b' => 5])->toArray(), ['a' => 1, 4 => 2, 'b' => 5]);
+        raises(DuplicateKeyException::class, static fn () => $c->concat(['a' => 7]));
+        raises(DuplicateKeyException::class, static fn () => $c->concat(entries([['b', 1], ['b', 2]])));
+        raises(TypeMismatchException::class, static fn () => $c->merge(['b' => 3, 'c' => 'bad']));
+        raises(TypeMismatchException::class, static fn () => $c->concat(['b' => 'bad']));
+        raises(TypeMismatchException::class, static fn () => $c->clear()->with('a', 'bad'));
+        same($c->toArray(), ['a' => 1, 4 => 2]);
+        same($c->constraint?->description, 'int');
+    },
+    'mapping changes types deliberately and selection preserves them' => static function (): void {
+        $c = Collection::ofInts(['a' => 1, 'b' => 2, 'c' => 3]);
+        $mapped = $c->map(static fn (int $v, string $k): string => $k . $v);
+        same($mapped->toArray(), ['a' => 'a1', 'b' => 'b2', 'c' => 'c3']);
+        same($mapped->constraint, null);
+        $mapped = $c->mapTo(ValueConstraint::strings(), static fn (int $v): string => (string) $v);
+        same($mapped->toArray(), ['a' => '1', 'b' => '2', 'c' => '3']);
+        same($mapped->constraint?->description, 'string');
+        raises(TypeMismatchException::class, static fn () => $c->mapTo(ValueConstraint::strings(), static fn (int $v): int => $v));
+        same($c->flatMap(static fn (int $v): array => [$v, -$v])->toArray(), [1, -1, 2, -2, 3, -3]);
+        same($c->filter(static fn (int $v, string $k): bool => $v > 1 && $k !== 'c')->toArray(), ['b' => 2]);
+        same($c->reject(static fn (int $v): bool => $v > 1)->toArray(), ['a' => 1]);
+        same($c->filter(static fn () => false)->constraint, $c->constraint);
+        same($c->reduce(static fn (string $acc, int $v, string $k): string => $acc . $k . $v, ''), 'a1b2c3');
+        $seen = [];
+        $c->each(static function (int $v, string $k) use (&$seen): void { $seen[$k] = $v; });
+        same($seen, $c->toArray());
+    },
+    'strict membership and early predicate termination' => static function (): void {
+        $c = Collection::from([5 => null, 'a' => 1, 'b' => '1', 'c' => false]);
+        same($c->contains(null), true);
+        same($c->contains(1), true);
+        same($c->contains(1.0), false);
+        same($c->findKey(static fn (mixed $v) => $v === null), 5);
+        same($c->find(static fn (mixed $v) => $v === null), null);
+        $seen = [];
+        same($c->some(static function (mixed $v, int|string $k) use (&$seen): bool {
+            $seen[] = $k;
+            return $v === 1;
+        }), true);
+        same($seen, [5, 'a']);
+        same($c->none(static fn (mixed $v) => $v === 9), true);
+        same($c->none(static fn (mixed $v) => $v === false), false);
+        $calls = 0;
+        same($c->every(static function () use (&$calls): bool { ++$calls; return false; }), false);
+        same($calls, 1);
+        same($c->every(static fn () => true), true);
+    },
+    'keyed slicing grouping chunking sorting preserve keys and constraints' => static function (): void {
+        $c = Collection::ofInts([7 => 3, 'a' => 1, 11 => 2, 'b' => 1]);
+        same($c->take(2)->toArray(), [7 => 3, 'a' => 1]);
+        same($c->take(0)->toArray(), []);
+        same($c->skip(1)->toArray(), ['a' => 1, 11 => 2, 'b' => 1]);
+        same($c->slice(-2, 1)->toArray(), [11 => 2]);
+        same($c->slice(1, -1)->toArray(), ['a' => 1, 11 => 2]);
+        same($c->reverse()->toArray(), ['b' => 1, 11 => 2, 'a' => 1, 7 => 3]);
+        same($c->sort(static fn (int $a, int $b): int => $a <=> $b)->toArray(), ['a' => 1, 'b' => 1, 11 => 2, 7 => 3]);
+        $calls = 0;
+        $sorted = $c->sortBy(static function (int $n) use (&$calls): int { ++$calls; return $n % 2; }, static fn ($a, $b) => $a <=> $b);
+        same($calls, 4);
+        same($sorted->toArray(), [11 => 2, 7 => 3, 'a' => 1, 'b' => 1]);
+        $chunks = $c->chunk(3);
+        same($chunks->count(), 2);
+        same($chunks->first()->toArray(), [7 => 3, 'a' => 1, 11 => 2]);
+        same($chunks->last()->toArray(), ['b' => 1]);
+        same($chunks->last()->constraint, $c->constraint);
+        [$yes, $no] = $c->partition(static fn (int $v): bool => $v === 1);
+        same($yes->toArray(), ['a' => 1, 'b' => 1]);
+        same($no->toArray(), [7 => 3, 11 => 2]);
+        $groups = $c->groupBy(static fn (int $v): string => $v % 2 ? 'odd' : 'even');
+        same($groups->get('odd')->toArray(), [7 => 3, 'a' => 1, 'b' => 1]);
+        same($groups->get('even')->constraint, $c->constraint);
+        same($c->keyBy(static fn (int $v, int|string $k): string => 'k' . $k)->toArray(), ['k7' => 3, 'ka' => 1, 'k11' => 2, 'kb' => 1]);
+        same($c->keys()->toArray(), [7, 'a', 11, 'b']);
+        same($c->values()->toArray(), [3, 1, 2, 1]);
+        same($c->values()->constraint(), $c->constraint);
+        foreach ([fn () => $c->take(-1), fn () => $c->skip(-1), fn () => $c->chunk(0), fn () => $c->chunk(-1)] as $action) {
+            raises(InvalidArgumentException::class, $action);
+        }
+    },
+    'set-like operations use strict value comparison and preserve first keys' => static function (): void {
+        $obj = new stdClass();
+        $otherObj = new stdClass();
+        $c = Collection::from(['a' => 1, 'b' => '1', 'c' => 1, 'd' => $obj, 'e' => $otherObj, 'f' => $obj, 'g' => null, 'h' => null]);
+        same($c->unique()->toArray(), ['a' => 1, 'b' => '1', 'd' => $obj, 'e' => $otherObj, 'g' => null]);
+        same($c->uniqueBy(static fn (mixed $v) => get_debug_type($v))->toArray(), ['a' => 1, 'b' => '1', 'd' => $obj, 'g' => null]);
+        same($c->intersect(['1', $obj, null])->toArray(), ['b' => '1', 'd' => $obj, 'f' => $obj, 'g' => null, 'h' => null]);
+        same($c->diff(['1', $obj, null])->toArray(), ['a' => 1, 'c' => 1, 'e' => $otherObj]);
+        raises(InvalidArgumentException::class, static fn () => $c->uniqueBy(static fn () => '1'));
+    },
+    'list operations always reindex, preserve order and preserve value checks' => static function (): void {
+        $list = ListCollection::ofInts(entries([['ignored', 3], ['ignored', 1], [42, 2], [false, 1]]));
+        same($list->toArray(), [3, 1, 2, 1]);
+        same($list->toList(), [3, 1, 2, 1]);
+        same(iterator_to_array($list), [3, 1, 2, 1]);
+        same($list->count(), 4);
+        same($list->isEmpty(), false);
+        same($list->has(0), true);
+        same($list->has(-1), false);
+        same($list->get(1), 1);
+        same($list->getOrDefault(99, 42), 42);
+        same($list->first(), 3);
+        same($list->last(), 1);
+        same($list->contains('1'), false);
+        same($list->findKey(static fn (int $v) => $v === 2), 2);
+        same($list->find(static fn (int $v) => $v === 2), 2);
+        same($list->some(static fn (int $v) => $v === 2), true);
+        same($list->none(static fn (int $v) => $v === 5), true);
+        same($list->every(static fn (int $v) => $v > 0), true);
+        same($list->withAdded(9)->toArray(), [3, 1, 2, 1, 9]);
+        same($list->withAddedAll(['a' => 8, 3 => 9])->toArray(), [3, 1, 2, 1, 8, 9]);
+        same($list->with(1, 9)->toArray(), [3, 9, 2, 1]);
+        same($list->without(1)->toArray(), [3, 2, 1]);
+        same($list->without(8)->toArray(), [3, 1, 2, 1]);
+        same($list->map(static fn (int $v, int $k): string => $k . ':' . $v)->toArray(), ['0:3', '1:1', '2:2', '3:1']);
+        same($list->mapTo(ValueConstraint::strings(), static fn (int $v): string => (string) $v)->constraint()?->description, 'string');
+        same($list->flatMap(static fn (int $v): array => [$v, $v])->toArray(), [3, 3, 1, 1, 2, 2, 1, 1]);
+        same($list->filter(static fn (int $v) => $v === 1)->toArray(), [1, 1]);
+        same($list->reject(static fn (int $v) => $v === 1)->toArray(), [3, 2]);
+        same($list->reduce(static fn (int $acc, int $v) => $acc + $v, 0), 7);
+        $seen = [];
+        $list->each(static function (int $v, int $k) use (&$seen): void { $seen[$k] = $v; });
+        same($seen, [3, 1, 2, 1]);
+        same($list->take(2)->toArray(), [3, 1]);
+        same($list->skip(2)->toArray(), [2, 1]);
+        same($list->slice(-2, 1)->toArray(), [2]);
+        same($list->chunk(3)->last()->toArray(), [1]);
+        [$yes, $no] = $list->partition(static fn (int $v) => $v === 1);
+        same($yes->toArray(), [1, 1]);
+        same($no->toArray(), [3, 2]);
+        same($list->groupBy(static fn (int $v) => $v)->get(1)->toArray(), [1, 1]);
+        same($list->keyBy(static fn (int $v, int $k) => 'i' . $k)->toArray(), ['i0' => 3, 'i1' => 1, 'i2' => 2, 'i3' => 1]);
+        same($list->sort(static fn ($a, $b) => $a <=> $b)->toArray(), [1, 1, 2, 3]);
+        same($list->sortBy(static fn (int $v) => -$v, static fn ($a, $b) => $a <=> $b)->toArray(), [3, 2, 1, 1]);
+        same($list->reverse()->toArray(), [1, 2, 1, 3]);
+        same($list->concat([8])->toArray(), [3, 1, 2, 1, 8]);
+        same($list->unique()->toArray(), [3, 1, 2]);
+        same($list->uniqueBy(static fn (int $v) => $v % 2)->toArray(), [3, 2]);
+        same($list->intersect([1, 2])->toArray(), [1, 2, 1]);
+        same($list->diff([1])->toArray(), [3, 2]);
+        same($list->toCollection()->toArray(), [3, 1, 2, 1]);
+        same($list->toCollection()->constraint, $list->constraint());
+        same($list->lazy()->toList(), [3, 1, 2, 1]);
+        same($list->toArray(), [3, 1, 2, 1]);
+        raises(OutOfBoundsException::class, static fn () => $list->with(4, 1));
+        raises(OutOfBoundsException::class, static fn () => $list->with(-1, 1));
+        raises(TypeMismatchException::class, static fn () => $list->withAdded('bad'));
+        raises(TypeMismatchException::class, static fn () => $list->filter(static fn () => false)->withAdded('bad'));
+        raises(TypeMismatchException::class, static fn () => $list->withAddedAll([4, 'bad']));
+        raises(TypeMismatchException::class, static fn () => $list->reverse()->with(0, 'bad'));
+    },
+    'lazy sequences defer work, preserve keys and never read beyond take limit' => static function (): void {
+        $reads = 0;
+        $starts = 0;
+        $lazy = LazyCollection::from(static function () use (&$reads, &$starts): iterable {
+            ++$starts;
+            for ($n = 1; ; ++$n) {
+                ++$reads;
+                yield $n * 10 => $n;
+            }
+        }, ValueConstraint::ints());
+        $pipeline = $lazy->filter(static fn (int $n, int $key) => $n % 2 === 0 && $key === $n * 10)
+            ->map(static fn (int $n) => 'n' . $n)->take(2);
+        same($reads, 0);
+        same($starts, 0);
+        same($pipeline->toArray(), [20 => 'n2', 40 => 'n4']);
+        same($reads, 4);
+        same($starts, 1);
+        same($pipeline->toList(), ['n2', 'n4']);
+        same($reads, 8);
+        same($starts, 2);
+        same($lazy->take(0)->toList(), []);
+        same($reads, 8);
+        same($starts, 2);
+        same($lazy->skip(2)->take(1)->first(), 3);
+        same($reads, 11);
+        same($lazy->reject(static fn (int $v) => $v === 1)->take(1)->values()->toArray(), [2]);
+        same($lazy->take(2)->flatMap(static fn (int $v) => [$v, -$v])->toList(), [1, -1, 2, -2]);
+        $typed = $lazy->take(2)->mapTo(ValueConstraint::strings(), static fn (int $n) => (string) $n);
+        same($typed->toList(), ['1', '2']);
+        same($typed->collectList()->constraint()?->description, 'string');
+        raises(TypeMismatchException::class, static fn () => $lazy->mapTo(ValueConstraint::strings(), static fn (int $n) => $n)->first());
+        raises(InvalidArgumentException::class, static fn () => $lazy->take(-1));
+        raises(InvalidArgumentException::class, static fn () => $lazy->skip(-1));
+    },
+    'lazy terminal operations handle empty data null and short circuit' => static function (): void {
+        $empty = LazyCollection::from(static fn () => []);
+        raises(UnderflowException::class, static fn () => $empty->first());
+        raises(OutOfBoundsException::class, static fn () => $empty->find(static fn () => true));
+        same($empty->some(static fn () => true), false);
+        same($empty->none(static fn () => true), true);
+        same($empty->every(static fn () => false), true);
+        same($empty->reduce(static fn () => 0, 9), 9);
+        $lazy = LazyCollection::from(static fn () => ['a' => null, 'b' => 2, 'c' => 3]);
+        same($lazy->first(), null);
+        same($lazy->find(static fn (mixed $v) => $v === null), null);
+        same($lazy->find(static fn (mixed $v) => $v === 3), 3);
+        same($lazy->some(static fn (mixed $v) => $v === 2), true);
+        same($lazy->none(static fn (mixed $v) => $v === 3), false);
+        same($lazy->every(static fn (mixed $v) => $v !== null), false);
+        same($lazy->every(static fn () => true), true);
+        same($lazy->reduce(static fn (int $a, mixed $v) => $a + ($v ?? 0), 0), 5);
+        $seen = [];
+        $lazy->each(static function (mixed $v, string $k) use (&$seen): void { $seen[$k] = $v; });
+        same($seen, ['a' => null, 'b' => 2, 'c' => 3]);
+        same($lazy->collect()->toArray(), $seen);
+        same($lazy->collectList()->toArray(), [null, 2, 3]);
+    },
+    'one-shot lazy traversal shares the lease and does not cache' => static function (): void {
+        $reads = 0;
+        $once = LazyCollection::once((static function () use (&$reads): Generator {
+            ++$reads;
+            yield 1;
+            ++$reads;
+            yield 2;
+        })());
+        same($once->take(0)->toList(), []);
+        same($reads, 0);
+        same($once->take(1)->first(), 1);
+        same($reads, 1);
+        raises(LogicException::class, static fn () => $once->toList());
+        raises(LogicException::class, static fn () => $once->map(static fn ($v) => $v)->toList());
+        $other = LazyCollection::once([1, 2, 3]);
+        $iterator = $other->getIterator();
+        same($iterator->current(), 1);
+        raises(LogicException::class, static fn () => $other->first());
+        $iterator->next();
+        same($iterator->current(), 2);
+        $failed = LazyCollection::once(['bad'], ValueConstraint::ints());
+        raises(TypeMismatchException::class, static fn () => $failed->first());
+        raises(LogicException::class, static fn () => $failed->first());
+    },
+    'lazy constraints apply only when read, repeated keys require list materialization' => static function (): void {
+        $lazy = LazyCollection::from(static fn () => [1, 'bad'], ValueConstraint::ints());
+        same($lazy->take(1)->first(), 1);
+        raises(TypeMismatchException::class, static fn () => $lazy->toList());
+        $duplicate = LazyCollection::from(static fn () => entries([['a', 1], ['a', 2]]));
+        same($duplicate->toList(), [1, 2]);
+        same($duplicate->values()->toArray(), [1, 2]);
+        raises(DuplicateKeyException::class, static fn () => $duplicate->toArray());
+        raises(InvalidArgumentException::class, static fn () => LazyCollection::from(static fn () => entries([['1', 1]]))->first());
+        $checked = LazyCollection::from(static fn () => ['a' => 1], ValueConstraint::ints())->collect();
+        raises(TypeMismatchException::class, static fn () => $checked->with('b', 'bad'));
+    },
+    'callback and source exceptions propagate without mutating eager input' => static function (): void {
+        $error = new RuntimeException('source');
+        $c = ListCollection::ofInts([1, 2]);
+        $throw = static fn () => throw $error;
+        foreach ([
+            static fn () => $c->map($throw),
+            static fn () => $c->filter($throw),
+            static fn () => $c->sort($throw),
+            static fn () => $c->withAddedAll((static function () use ($error): iterable { yield 3; throw $error; })()),
+            static fn () => LazyCollection::from(static function () use ($error): iterable { yield 1; throw $error; })->toList(),
+        ] as $action) {
+            try {
+                $action();
+                throw new LogicException('Expected exception');
+            } catch (RuntimeException $e) {
+                same($e, $error);
+            }
+        }
+        same($c->toArray(), [1, 2]);
+    },
+    'deterministic differential tests against native arrays' => static function (): void {
+        mt_srand(424242);
+        for ($round = 0; $round < 200; ++$round) {
+            $items = [];
+            for ($i = 0, $n = mt_rand(0, 50); $i < $n; ++$i) {
+                $items['k' . $i] = mt_rand(-10, 10);
+            }
+            $c = Collection::ofInts($items);
+            $l = ListCollection::ofInts($items);
+            $predicate = static fn (int $v): bool => $v % 3 === 0;
+            $map = static fn (int $v): int => -$v;
+            $offset = mt_rand(0, 60);
+            $size = mt_rand(0, 60);
+            $expected = array_slice(array_map($map, array_filter($items, $predicate)), $offset, $size, true);
+            same($c->filter($predicate)->map($map)->skip($offset)->take($size)->toArray(), $expected);
+            same($c->lazy()->filter($predicate)->map($map)->skip($offset)->take($size)->toArray(), $expected);
+            same($l->filter($predicate)->map($map)->skip($offset)->take($size)->toArray(), array_values($expected));
+            $sorted = $items;
+            uasort($sorted, static fn ($a, $b) => $a <=> $b);
+            same($c->sort(static fn ($a, $b) => $a <=> $b)->toArray(), $sorted);
+            same($l->sort(static fn ($a, $b) => $a <=> $b)->toArray(), array_values($sorted));
+            same($c->toArray(), $items);
+        }
+    },
+];
