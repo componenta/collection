@@ -150,13 +150,15 @@ final readonly class Collection implements
      * Serialize only an unchecked finite snapshot, not internal state.
      *
      * @return array{items: array<TKey, TValue>}
-     * @throws \LogicException If a runtime constraint is attached.
+     * @throws \LogicException If a runtime constraint is attached or array data contains resources.
      */
     public function __serialize(): array
     {
         if ($this->constraint !== null) {
             throw new \LogicException('A checked collection cannot be serialized.');
         }
+
+        SerializedItems::assertSerializableValues($this->items);
 
         return ['items' => $this->items];
     }

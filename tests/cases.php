@@ -1484,6 +1484,47 @@ return [
             same($restored->toArray(), [7, 7]);
         }
     },
+    'serialization rejects resource loss in collection entries and nested arrays' => static function (): void {
+        $open = fopen('php://temp', 'r+');
+        $closed = fopen('php://temp', 'r+');
+        if ($open === false || $closed === false) {
+            throw new RuntimeException('Unable to allocate test resources.');
+        }
+        fclose($closed);
+        try {
+            foreach ([$open, $closed, ['nested' => [$open]], ['nested' => [$closed]]] as $value) {
+                foreach ([Collection::from(['value' => $value]), ListCollection::from([$value])] as $source) {
+                    raises(LogicException::class, static fn () => serialize($source));
+                    same($source->first(), $value);
+                }
+            }
+
+            // Repeated references and cycles must not be mistaken for
+            // resources, and scanning them must terminate.
+            $leaf = ['number' => 17];
+            $shared = ['a' => &$leaf, 'b' => &$leaf];
+            $cycle = ['number' => 23];
+            $cycle['self'] = &$cycle;
+            $left = [];
+            $right = ['value' => 31, 'left' => &$left];
+            $left['right'] = &$right;
+            foreach ([Collection::from([$shared, $cycle, $left]), ListCollection::from([$shared, $cycle, $left])] as $source) {
+                $restored = unserialize(serialize($source));
+                same($restored->get(0)['a'], ['number' => 17]);
+                same($restored->get(0)['b'], ['number' => 17]);
+                same($restored->get(1)['self']['self']['number'], 23);
+                same($restored->get(2)['right']['left']['right']['value'], 31);
+            }
+
+            $cycle['resource'] = $open;
+            raises(LogicException::class, static fn () => serialize(Collection::from([$cycle])));
+            $right['resource'] = $closed;
+            raises(LogicException::class, static fn () => serialize(ListCollection::from([$left])));
+            same(is_resource($open), true);
+        } finally {
+            fclose($open);
+        }
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {

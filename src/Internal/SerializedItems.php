@@ -17,6 +17,45 @@ final class SerializedItems
     private function __construct() {}
 
     /**
+     * Native PHP serialization silently turns resources into integer zero.
+     * Reject them in the explicit array data before calling the serializer.
+     * Objects remain opaque; their serialization is governed by PHP and
+     * their own hooks. Track array references to support cyclic data.
+     *
+     * @param array<array-key, mixed> $items
+     * @throws \LogicException If a resource occurs in the array data.
+     */
+    public static function assertSerializableValues(array $items): void
+    {
+        $pending = [$items];
+        $visited = [];
+
+        while ($pending !== []) {
+            $values = array_pop($pending);
+            foreach ($values as $key => $value) {
+                if (is_resource($value) || gettype($value) === 'resource (closed)') {
+                    throw new \LogicException('Collection resources cannot be serialized without data loss.');
+                }
+
+                if (!is_array($value)) {
+                    continue;
+                }
+
+                $reference = \ReflectionReference::fromArrayElement($values, $key);
+                if ($reference !== null) {
+                    $id = $reference->getId();
+                    if (isset($visited[$id])) {
+                        continue;
+                    }
+                    $visited[$id] = true;
+                }
+
+                $pending[] = $value;
+            }
+        }
+    }
+
+    /**
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>
      */

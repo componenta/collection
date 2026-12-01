@@ -134,7 +134,7 @@ final readonly class ListCollection implements
 
     /**
      * @return array{items: list<TValue>}
-     * @throws \LogicException If a runtime constraint is attached.
+     * @throws \LogicException If a runtime constraint is attached or array data contains resources.
      */
     public function __serialize(): array
     {
@@ -142,7 +142,10 @@ final readonly class ListCollection implements
             throw new \LogicException('A checked collection cannot be serialized.');
         }
 
-        return ['items' => $this->toList()];
+        $items = $this->toList();
+        SerializedItems::assertSerializableValues($items);
+
+        return ['items' => $items];
     }
 
     /**
