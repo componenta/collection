@@ -31,7 +31,8 @@
         "mutate": "@php vendor/bin/pest --mutate --everything --min=90",
         "bench": "@php vendor/bin/phpbench run --report=aggregate",
         "test:standalone": "@php tests/verify.php",
-        "test:docs": "@php tests/verify-readme.php"
+        "test:docs": "@php tests/verify-readme.php",
+        "test:types": "@php tests/verify-type-errors.php"
     },
     "repositories": [
         {

@@ -202,3 +202,74 @@ function checkCapabilityVariance(): void
         acceptsBroadReaders($source->lazy());
     }
 }
+
+
+function checkTypedEmptyCollections(): void
+{
+    $list = ListCollection::ofInts();
+    assertType('Componenta\Collection\ListCollection<int>', $list);
+    assertType('int', $list->withAdded(1)->first());
+
+    $keyed = Collection::ofInts();
+    $updated = $keyed->with('id', 1);
+    assertType('int', $updated->get('id'));
+}
+
+/**
+ * A third-party implementation need not extend or implement the finite
+ * collection interface to reuse generic algorithms.
+ *
+ * @template T
+ * @implements Filterable<int, T>
+ * @implements Rejectable<int, T>
+ * @implements Reducible<int, T>
+ * @implements \Componenta\Collection\ListConvertible<T>
+ */
+final readonly class ExternalList implements Filterable, Rejectable, Reducible, \Componenta\Collection\ListConvertible
+{
+    /** @use \Componenta\Collection\Traits\Rejecting<int, T> */
+    use \Componenta\Collection\Traits\Rejecting;
+
+    /** @use \Componenta\Collection\Traits\Reducing<int, T> */
+    use \Componenta\Collection\Traits\Reducing;
+
+    /** @param list<T> $items */
+    public function __construct(private array $items) {}
+
+    /** @return iterable<int, T> */
+    protected function itemsForTraversal(): iterable
+    {
+        return $this->items;
+    }
+
+    /**
+     * @param callable(T, int): bool $predicate
+     * @return static
+     */
+    public function filter(callable $predicate): static
+    {
+        $items = [];
+        foreach ($this->items as $index => $value) {
+            if ($predicate($value, $index)) {
+                $items[] = $value;
+            }
+        }
+
+        return new self($items);
+    }
+
+    /** @return list<T> */
+    public function toList(): array
+    {
+        return $this->items;
+    }
+}
+
+function checkExternalTraitInference(): void
+{
+    $custom = new ExternalList([new User('Ada'), new User('Bob')]);
+    $selected = $custom->reject(static fn (User $user): bool => $user->name === 'Bob');
+    assertType('list<Componenta\Collection\Tests\Types\User>', $selected->toList());
+    $count = $selected->reduce(static fn (int $count, User $user): int => $count + 1, 0);
+    assertType('int', $count);
+}

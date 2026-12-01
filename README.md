@@ -211,6 +211,7 @@ composer test
 composer test:standalone
 composer test:docs
 composer analyse
+composer test:types
 composer coverage
 composer mutate
 composer bench
