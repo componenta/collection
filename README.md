@@ -29,12 +29,11 @@ Repository declarations belong to the root project. A dependency's own VCS repos
 declare(strict_types=1);
 
 use Componenta\Collection\Collection;
-use Componenta\Collection\ListCollection;
 
 $stock = Collection::ofInts(['a' => 2, 'b' => 0, 'c' => 3]);
 $available = $stock->filter(static fn (int $n): bool => $n > 0);
 
-$list = ListCollection::from($available)->withAdded(4);
+$list = $available->values()->withAdded(4);
 
 echo json_encode($available->toArray(), JSON_THROW_ON_ERROR), PHP_EOL;
 echo json_encode($list->toArray(), JSON_THROW_ON_ERROR), PHP_EOL;
@@ -47,7 +46,7 @@ echo $stock->count(), PHP_EOL;
 3
 ```
 
-The original collection remains unchanged. Keyed operations retain entry keys; list operations reindex the result.
+The original collection remains unchanged. Keyed operations retain entry keys; list operations reindex the result. The values() conversion also preserves the runtime constraint.
 
 ## Runtime-checked values
 
@@ -205,6 +204,8 @@ For exception behavior, materialization, serialization and complexity details, r
 
 ## Development
 
+Run these commands from a source checkout, not the exported dependency package:
+
 ```bash
 composer install
 composer test
@@ -217,6 +218,6 @@ composer mutate
 composer bench
 ```
 
-CI runs on PHP 8.5, with PHPStan at its maximum level and minimum line and mutation coverage thresholds of 90%. The documentation check executes the examples in both README files. Coverage and mutation testing require a coverage driver.
+CI runs on PHP 8.5, with PHPStan at its maximum level and minimum line and mutation coverage thresholds of 90%. The documentation check executes the examples in both README files. CI also verifies installation of the exported package in a clean consumer. Coverage and mutation testing require a coverage driver.
 
 [MIT license](LICENSE).

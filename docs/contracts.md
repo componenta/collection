@@ -92,7 +92,7 @@ Runtime constraints are available as the readonly constraint property on Collect
 | Invalid callback argument/return type or non-iterable source result | TypeError |
 | Invalid native number, empty numeric mean/extrema, overflow or numeric resource limits | Componenta Number domain exceptions |
 
-getOrDefault() applies its default only when a key is absent. findKey() returns null for no match; a matching null value is returned normally by find(). Without() on a missing canonical key/index does not remove any other entry. Source exceptions and callback exceptions are not replaced with collection exceptions.
+getOrDefault() applies its default only when a key is absent. findKey() returns null for no match; a matching null value is returned normally by find(). without() on a missing canonical key/index does not remove any other entry. Source exceptions and callback exceptions are not replaced with collection exceptions.
 
 ## Capability contracts
 

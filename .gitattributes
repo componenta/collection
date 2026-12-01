@@ -1,0 +1,11 @@
+/.github export-ignore
+/.github/** export-ignore
+/benchmarks export-ignore
+/benchmarks/** export-ignore
+/tests export-ignore
+/tests/** export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/phpbench.json export-ignore
+/phpstan.neon export-ignore
+/phpunit.xml export-ignore

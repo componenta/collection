@@ -25,3 +25,65 @@ jobs:
         env:
           XDEBUG_MODE: off
       - run: composer mutate
+  distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - name: Verify the exported package in a clean consumer
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/package" "$work/consumer"
+          git archive --format=tar HEAD | tar -xf - -C "$work/package"
+          for file in composer.json LICENSE README.md README.ru.md docs/contracts.md src/Collection.php; do
+            test -f "$work/package/$file"
+          done
+          for path in tests benchmarks .github phpstan.neon phpunit.xml phpbench.json; do
+            test ! -e "$work/package/$path"
+          done
+          # Ensure every tracked runtime source file is present.
+          git ls-files src | while IFS= read -r path; do
+            test -f "$work/package/$path"
+          done
+          cd "$work/consumer"
+          cat > composer.json <<'JSON'
+          {
+              "name": "componenta/collection-consumer-smoke",
+              "repositories": [
+                  {
+                      "type": "path",
+                      "url": "../package",
+                      "options": {
+                          "symlink": false,
+                          "versions": {"componenta/collection": "dev-main"}
+                      }
+                  },
+                  {"type": "vcs", "url": "https://github.com/componenta/number"}
+              ],
+              "require": {
+                  "componenta/collection": "dev-main",
+                  "componenta/number": "dev-main"
+              }
+          }
+          JSON
+          composer install --prefer-dist --no-interaction --no-dev
+          php -r '
+              require "vendor/autoload.php";
+              $list = \Componenta\Collection\ListCollection::ofInts([1, 2, 3]);
+              if ($list->reject(static fn (int $n): bool => $n === 2)->sum() !== 4) {
+                  throw new \RuntimeException("Exported collection failed runtime smoke check.");
+              }
+              $lazy = $list->lazy()->take(2)->toList();
+              if ($lazy !== [1, 2]) {
+                  throw new \RuntimeException("Exported lazy collection failed runtime smoke check.");
+              }
+              echo "Exported package installed and verified.\n";
+          '
