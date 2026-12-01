@@ -16,6 +16,7 @@ jobs:
       - run: composer install --prefer-dist --no-interaction
       - run: find src tests benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: composer test:standalone
+      - run: composer test:docs
       - run: composer analyse
       - run: composer coverage
       - run: composer bench -- --revs=5 --iterations=3

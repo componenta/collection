@@ -1,101 +1,221 @@
 # Componenta Collection
 
-Immutable keyed collections, lists and lazy sequences for PHP 8.5+.
-PHPDoc generics support PHPStan/Psalm; optional runtime guards reject invalid elements.
+Immutable, ordered collections for PHP 8.5+. Work with keyed data, zero-based lists or lazy sequences through independent operation interfaces. PHPDoc generics support static type inference, verified with PHPStan; optional runtime constraints validate incoming values.
+
+[Русская документация](README.ru.md) · [API and behavioral contracts](docs/contracts.md) · [CI](https://github.com/componenta/collection/actions)
+
+## Installation
+
+The package is currently in development and has no stable release. It requires PHP 8.5, `componenta/arrayable:^1.0` and `componenta/number:dev-main`. In a consuming Composer project, add the development repositories and explicitly allow those development versions:
 
 ```bash
-composer require componenta/collection
+composer config repositories.componenta-collection vcs https://github.com/componenta/collection
+composer config repositories.componenta-number vcs https://github.com/componenta/number
+composer require componenta/collection:dev-main componenta/number:dev-main
 ```
+
+Repository declarations belong to the root project. A dependency's own VCS repository configuration is not inherited by Composer. Prefer compatible tagged versions once available.
+
+## Choose a collection
+
+| Type | When to use it |
+| --- | --- |
+| `Collection<TKey, TValue>` | Finite data with meaningful integer or string keys. |
+| `ListCollection<TValue>` | Finite ordered values with consecutive indices starting at zero. |
+| `LazyCollection<TKey, TValue>` | Deferred traversal, large inputs or bounded prefixes of an unbounded sequence. |
 
 ```php
+<?php
+declare(strict_types=1);
+
 use Componenta\Collection\Collection;
 use Componenta\Collection\ListCollection;
-use Componenta\Collection\LazyCollection;
-use Componenta\Collection\ValueConstraint;
 
-$users = ListCollection::of(User::class, $repository->findAll());
-$names = $users
-    ->filter(static fn (User $u): bool => $u->active)
-    ->mapTo(ValueConstraint::strings(), static fn (User $u): string => $u->name)
-    ->take(20);
+$stock = Collection::ofInts(['a' => 2, 'b' => 0, 'c' => 3]);
+$available = $stock->filter(static fn (int $n): bool => $n > 0);
 
-$numbers = ListCollection::ofInts([1, 2, 3]);
-$extended = $numbers->withAdded(4); // original remains unchanged
+$list = ListCollection::from($available)->withAdded(4);
 
-$byId = Collection::of(User::class, $usersById);
-$byName = $byId->keyBy(static fn (User $u): string => $u->name);
-
-$firstHundred = LazyCollection::from(
-    static fn (): iterable => $repository->iterateAll(),
-)->filter(static fn (User $u): bool => $u->active)
-  ->take(100)
-  ->toList();
+echo json_encode($available->toArray(), JSON_THROW_ON_ERROR), PHP_EOL;
+echo json_encode($list->toArray(), JSON_THROW_ON_ERROR), PHP_EOL;
+echo $stock->count(), PHP_EOL;
 ```
 
-[Русская документация](README.ru.md) · [Contract details](docs/contracts.md)
+```text
+{"a":2,"c":3}
+[2,3,4]
+3
+```
 
-## Types
+The original collection remains unchanged. Keyed operations retain entry keys; list operations reindex the result.
 
-- `Collection<TKey, TValue>`: finite insertion-ordered map of canonical PHP array keys.
-- `ListCollection<TValue>`: finite zero-based list; incoming keys are discarded.
-- `LazyCollection<TKey, TValue>`: sequence without random access or implicit count/materialization.
-- `CollectionInterface<TKey, TValue>`: covariant finite read contract extending Arrayable, Countable and IteratorAggregate.
-- `ValueConstraint<T>`: runtime validation independent of the static generic type.
+## Runtime-checked values
 
-Factories `from`, `of` (class/interface/enum), `checked`, `ofStrings`, `ofInts`, `ofFloats`, `ofBools`, `ofArrays`, `ofObjects` are available on eager collections. `ValueConstraint::nullable()` permits null; `matching()` accepts a pure stable predicate and does not claim a narrower generic type.
+Use `from()` for unchecked data and `of(ClassName::class, $items)` or `checked($constraint, $items)` at a validation boundary. Eager collections also provide `ofInts()`, `ofStrings()`, `ofFloats()`, `ofBools()`, `ofArrays()` and `ofObjects()`. Class constraints accept subclasses and interface implementations, including enums. `ValueConstraint::nullable()` permits null; `matching()` accepts a pure, stable predicate.
 
-Use checked() or of() at a validation boundary for values of unknown type: the guard determines the generic output. Type-preserving operations retain the runtime constraint. `map` and `flatMap` deliberately remove it; `mapTo` installs and checks a new constraint. An unchecked generic is not a runtime guarantee.
+```php
+<?php
+declare(strict_types=1);
 
-## Composable contracts
+use Componenta\Collection\ListCollection;
+use Componenta\Collection\ValueConstraint;
 
-Depend on the smallest capability your code needs, such as Rejectable, Searchable, Mappable or NumericAggregatable, instead of requiring a concrete collection or enlarging CollectionInterface. Built-in collections explicitly implement supported capabilities; finite and lazy capabilities differ.
+final readonly class Item
+{
+    public function __construct(public string $name, public int $price) {}
+}
 
-Reusable implementations are available in Componenta\Collection\Traits. For example Rejecting uses the receiver's filter operation; Reducing uses a protected iterable traversal hook. A third-party collection can implement one capability without implementing the base collection interface.
+$items = ListCollection::of(Item::class, [
+    new Item('A', 15),
+    new Item('B', 20),
+]);
 
-See [capability contracts and trait requirements](docs/contracts.md#capability-contracts).
+$names = $items->mapTo(
+    ValueConstraint::strings(),
+    static fn (Item $item): string => $item->name,
+);
 
-## Semantics
+echo json_encode($names->toList(), JSON_THROW_ON_ERROR), PHP_EOL;
+echo $items->sum(static fn (Item $item): int => $item->price), PHP_EOL;
+```
 
-- All eager collections are shallowly immutable. Objects inside are not frozen or cloned.
-- Keyed construction and `keyBy`/`concat` reject collisions. `with` and `merge` explicitly overwrite. Keys PHP would coerce are rejected on iteration or lookup; already-coerced native array keys cannot be recovered.
-- Lists reindex after selection, deletion, grouping within each group, and sorting.
-- Comparisons for membership and set-like operations are strict. Sorting takes an explicit comparator and is stable.
-- Missing keys throw; present null is distinct from absence. `first` and `last` throw on empty collections.
-- Lazy factories must provide a fresh or independently traversable source on every traversal. Use `once` for one-shot input; derived sequences share its single traversal lease. No implicit cache.
-- `toArray` preserves keys; nested collection values and domain objects are not recursively serialized.
-- Native PHP serialization supports unchecked finite collections only. Checked collections and lazy sources cannot be serialized. Restore untrusted data through an application-defined safe format and checked factories, not PHP object deserialization.
-- `reduce` supplies explicit aggregation semantics. No implicit arithmetic coercion or precision policy is imposed.
+```text
+["A","B"]
+35
+```
+
+Runtime checks do not coerce values: a numeric string is not an integer. Selection and insertion preserve the original constraint; `map()` and `flatMap()` intentionally remove it, while `mapTo()` validates against a new constraint. PHPDoc types alone do not provide runtime validation.
+
+## Lazy traversal
+
+```php
+<?php
+declare(strict_types=1);
+
+use Componenta\Collection\LazyCollection;
+
+$numbers = LazyCollection::from(static function (): Generator {
+    for ($n = 1; ; ++$n) {
+        yield $n;
+    }
+});
+
+$result = $numbers
+    ->filter(static fn (int $n): bool => $n % 2 === 0)
+    ->take(3)
+    ->toList();
+
+echo json_encode($result, JSON_THROW_ON_ERROR), PHP_EOL;
+```
+
+```text
+[2,4,6]
+```
+
+The factory runs only when traversal starts and must produce an independently traversable source each time. For a generator that may be consumed only once, use `LazyCollection::once($source)`; derived sequences share its single traversal lease. A lazy sequence does not implicitly cache, count or sort its elements. Bound potentially infinite input with `take()` before materializing or running a full traversal.
+
+## Operations
+
+| Purpose | Methods |
+| --- | --- |
+| Read and search | `first`, `last`, `contains`, `find`, `findKey`, `some`, `every`, `none` |
+| Transform and select | `map`, `mapTo`, `flatMap`, `filter`, `reject`, `reduce`, `each` |
+| Window and organize | `take`, `skip`, `slice`, `chunk`, `partition`, `groupBy`, `keyBy`, `sort`, `sortBy`, `reverse` |
+| Combine and deduplicate | `concat`, `merge`, `unique`, `uniqueBy`, `intersect`, `diff` |
+| Convert | `toArray`, `toList`, `keys`, `values`, `lazy`, `collect`, `collectList` |
+
+Finite collections additionally provide random access and immutable updates. Not every operation belongs to every collection type: see the [operation reference](docs/contracts.md#operation-reference) for availability and exact behavior.
 
 ## Numeric aggregation
 
-All three collection classes provide `sum`, `product`, `average`, `min` and `max`. Numeric arithmetic is delegated to [Componenta Number](https://github.com/componenta/number), not reimplemented.
-
 ```php
-$numbers = ListCollection::ofInts([1, 2, 3]);
-$numbers->sum();     // 6
-$numbers->product(); // 6
-$numbers->average(); // 2.0
-$numbers->min();     // 1
-$numbers->max();     // 3
+<?php
+declare(strict_types=1);
 
-$total = $orders->sum(static fn (Order $order): int => $order->amountInCents);
-$largest = $orders->max(static fn (Order $a, Order $b): int => $a->amountInCents <=> $b->amountInCents);
+use Componenta\Collection\ListCollection;
+
+$numbers = ListCollection::ofInts([1, 2, 3]);
+
+echo json_encode([
+    $numbers->sum(),
+    $numbers->product(),
+    $numbers->average(),
+    $numbers->min(),
+    $numbers->max(),
+], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), PHP_EOL;
 ```
 
-Selectors for sum, product and average receive the value and key. Without a selector, only finite native ints and floats are accepted. The optional comparator on min/max retains the generic element-returning behavior. Lazy sequences aggregate in one pass without materializing intermediate data; use take() for bounded prefixes.
+```text
+[6,6,2.0,1,3]
+```
 
-**Development dependency:** Number is not tagged yet. This repository temporarily requires `componenta/number:dev-main` and includes its VCS repository for root development installs. A consuming root project must make that VCS package available and allow the dev version. Before a stable Collection release, replace the development constraint with the first compatible stable Number version.
+All numeric operations delegate to [Componenta Number](https://github.com/componenta/number). Sum, product and average accept an optional numeric selector receiving the value and key. Without a selector they require finite native integers or floats. Empty sum and product return integer zero and one; empty average and numeric extrema throw a domain exception. An explicit comparator on min/max returns the original element, including nonnumeric values.
+
+## Compose only the capabilities you need
+
+`CollectionInterface<TKey, TValue>` is a minimal, covariant contract for finite read access. Independent interfaces such as `Rejectable`, `Mappable`, `Reducible` and `NumericAggregatable` describe individual operations. The concrete classes explicitly implement their supported capabilities; read-only capability interfaces are covariant where appropriate.
+
+Reusable traits in `Componenta\Collection\Traits` work without inheritance from the built-in collections:
+
+```php
+<?php
+declare(strict_types=1);
+
+use Componenta\Collection\Reducible;
+use Componenta\Collection\Traits\Reducing;
+
+/** @implements Reducible<int, int> */
+final readonly class Scores implements Reducible
+{
+    /** @use Reducing<int, int> */
+    use Reducing;
+
+    /** @param list<int> $scores */
+    public function __construct(private array $scores) {}
+
+    /** @return iterable<int, int> */
+    protected function itemsForTraversal(): iterable
+    {
+        return $this->scores;
+    }
+}
+
+echo (new Scores([1, 2, 3]))->reduce(
+    static fn (int $sum, int $score): int => $sum + $score,
+    0,
+), PHP_EOL;
+```
+
+```text
+6
+```
+
+See the [capability contracts](docs/contracts.md#capability-contracts) for the complete list of interfaces and trait requirements.
+
+## Guarantees and limits
+
+- Immutability is shallow: objects and nested references are not deep-copied.
+- Keyed construction, concat and keyBy reject duplicate keys; with and merge explicitly overwrite. Lists discard incoming keys. Null is a present value, not a missing entry.
+- Membership uses PHP strict equality. Sorting is stable with an explicit comparator.
+- Callbacks receive values and keys; reducers also receive the accumulator. Invalid callback types and source exceptions propagate.
+- PHP serialization supports unchecked finite collections only; lazy collections, runtime constraints and array data containing resources are rejected. Do not unserialize untrusted data.
+- Strict membership is indexed for large scalar/object inputs, with native comparison for arrays and resources. Hash collisions and recursive array comparison retain PHP's limitations. Bound untrusted input sizes.
+
+For exception behavior, materialization, serialization and complexity details, read the [behavioral contracts](docs/contracts.md).
 
 ## Development
 
 ```bash
 composer install
-composer test:standalone
 composer test
+composer test:standalone
+composer test:docs
 composer analyse
 composer coverage
 composer mutate
 composer bench
 ```
 
-Coverage and mutation testing require a coverage driver. CI targets PHP 8.5, max-level PHPStan, 90% line coverage and 90% mutation score. Targets are quality gates, not measured results.
+CI runs on PHP 8.5, with PHPStan at its maximum level and minimum line and mutation coverage thresholds of 90%. The documentation check executes the examples in both README files. Coverage and mutation testing require a coverage driver.
+
+[MIT license](LICENSE).

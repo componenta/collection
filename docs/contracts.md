@@ -43,7 +43,56 @@ Array keys must be integers or strings whose representation is preserved by PHP 
 
 The read-only interface intentionally excludes transformation methods; clients requiring only traversal should accept iterable or the minimal interface. Concrete classes are final; domain collections should use composition.
 
-Runtime constraints are strict native predicates: an int is not a float, a function-name string is still a string. Class constraints accept subclasses and interface implementations, including enums. The generic result of checked(), of(), the scalar convenience factories and mapTo() is determined by the runtime guard, not by the untrusted input or mapper's declared return type; they accept mixed input values and validate them before publishing a result. A custom predicate must be pure and stable; a predicate returning a non-boolean value is rejected. The constraint cannot guarantee deep immutability or arbitrary stateful domain invariants. Selection/sorting preserve guards; mapping changes them explicitly. PHP object serialization is supported only for unchecked finite collections. Their explicit representation is a single items array; deserialization validates the representation, rejects non-list indices for ListCollection, and snapshots top-level references through the normal construction path. Runtime constraints, checked collections and lazy collections reject serialize/unserialize instead of losing validation or restoring a partially initialized object. Open and closed resources in collection entries or nested arrays are rejected before serialization, because PHP would otherwise silently turn them into integer zero. Recursive and shared array references are traversed without repeatedly visiting the same reference; skipping an already visited reference never skips its remaining siblings. Arbitrary objects are opaque to the collection; their internal values and serialization hooks follow PHP's native rules. This is not a general lossless graph serializer: native settings such as serialize_precision and object hooks can affect the restored values. Generic PHPDoc types are not persisted. No legacy private-property serialization format is accepted. Do not unserialize untrusted PHP object data; use an application-defined safe data format and the checked construction factories instead.
+### Runtime constraints
+
+Runtime constraints are strict native predicates: an int is not a float, a function-name string is still a string. Class constraints accept subclasses and interface implementations, including enums. The generic result of checked(), of(), the scalar convenience factories and mapTo() is determined by the runtime guard, not by the untrusted input or mapper's declared return type; they accept mixed input values and validate them before publishing a result. A custom predicate must be pure and stable; a predicate returning a non-boolean value is rejected. The constraint cannot guarantee deep immutability or arbitrary stateful domain invariants. Selection/sorting preserve guards; mapping changes them explicitly.
+
+### Serialization
+
+PHP object serialization is supported only for unchecked finite collections. Their explicit representation is a single items array; deserialization validates the representation, rejects non-list indices for ListCollection, and snapshots top-level references through the normal construction path. Runtime constraints, checked collections and lazy collections reject serialize/unserialize instead of losing validation or restoring a partially initialized object. Open and closed resources in collection entries or nested arrays are rejected before serialization, because PHP would otherwise silently turn them into integer zero. Recursive and shared array references are traversed without repeatedly visiting the same reference; skipping an already visited reference never skips its remaining siblings. Arbitrary objects are opaque to the collection; their internal values and serialization hooks follow PHP's native rules. This is not a general lossless graph serializer: native settings such as serialize_precision and object hooks can affect the restored values. Generic PHPDoc types are not persisted. No legacy private-property serialization format is accepted. Do not unserialize untrusted PHP object data; use an application-defined safe data format and the checked construction factories instead.
+
+## Operation reference
+
+The following matrix describes the built-in implementations. Public capability interfaces may also be implemented by third-party classes. A dash means that the operation is not part of the class's contract.
+
+| Operations | Collection | ListCollection | LazyCollection |
+| --- | --- | --- | --- |
+| from | iterable | iterable | factory |
+| checked, of, ofInts, ofStrings, ofFloats, ofBools, ofArrays, ofObjects | Yes | Yes | — |
+| once | — | — | Yes |
+| fromCollection | — | Yes | Yes |
+| count, isEmpty, has, get, getOrDefault, last | Yes | Yes | — |
+| first, find, findKey, contains, some, every, none | Yes | Yes | Yes |
+| map, mapTo, flatMap, filter, reject, reduce, each | Yes | Yes | Yes |
+| take, skip | Yes | Yes | Yes |
+| slice, chunk, partition, groupBy, keyBy, sort, sortBy, reverse | Yes | Yes | — |
+| with, without, clear, concat | Yes | Yes | — |
+| merge, reindexed | Yes | — | — |
+| withAdded, withAddedAll | — | Yes | — |
+| unique, uniqueBy, intersect, diff | Yes | Yes | — |
+| sum, product, average, min, max | Yes | Yes | Yes |
+| toArray, toList, keys, values, getIterator | Yes | Yes | Yes |
+| lazy | Yes | Yes | — |
+| toCollection | — | Yes | — |
+| collect, collectList | — | — | Yes |
+
+Runtime constraints are available as the readonly constraint property on Collection and LazyCollection, and through constraint() on ListCollection. The lazy factories from() and once() accept an optional ValueConstraint; fromCollection() reuses the already validated finite snapshot.
+
+### Error behavior
+
+| Condition | Exception |
+| --- | --- |
+| Noncanonical key, invalid chunk size, negative take/skip count | InvalidArgumentException |
+| Duplicate key during keyed construction, keyBy, concat or keyed lazy materialization | Componenta\\Collection\\DuplicateKeyException |
+| Element violates a runtime constraint | Componenta\\Collection\\TypeMismatchException |
+| get() on an absent key/index, list replacement at an absent index, find() without a match | OutOfBoundsException |
+| first()/last() on empty input, comparator-based extrema on empty input | UnderflowException |
+| One-shot sequence traversed again, unsupported serialization | LogicException |
+| Invalid serialized finite collection representation, custom constraint predicate does not return bool | UnexpectedValueException |
+| Invalid callback argument/return type or non-iterable source result | TypeError |
+| Invalid native number, empty numeric mean/extrema, overflow or numeric resource limits | Componenta Number domain exceptions |
+
+getOrDefault() applies its default only when a key is absent. findKey() returns null for no match; a matching null value is returned normally by find(). Without() on a missing canonical key/index does not remove any other entry. Source exceptions and callback exceptions are not replaced with collection exceptions.
 
 ## Capability contracts
 
