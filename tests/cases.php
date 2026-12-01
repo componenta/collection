@@ -1525,6 +1525,52 @@ return [
             fclose($open);
         }
     },
+    'serialization validates entries after repeated references in the same array' => static function (): void {
+        $resource = fopen('php://temp', 'r+');
+        if ($resource === false) {
+            throw new RuntimeException('Unable to allocate test resource.');
+        }
+        try {
+            $shared = ['number' => 17];
+            $nested = [
+                'first' => &$shared,
+                'repeat' => &$shared,
+                'resource' => $resource,
+            ];
+            $cycle = [];
+            $cycle['self'] = &$cycle;
+            $cycle['second'] = &$cycle;
+            $cycle['resource'] = $resource;
+
+            // Both the repeated-reference branch and a subsequent sibling
+            // must be visited. Replacing continue with break is incorrect.
+            foreach ([$nested, $cycle, ['outer' => $nested]] as $value) {
+                foreach ([Collection::from([$value]), ListCollection::from([$value])] as $source) {
+                    raises(LogicException::class, static fn () => serialize($source));
+                }
+            }
+
+            // Without a resource, repeated references do not prevent
+            // visiting later nested arrays and restoring their values.
+            unset($nested['resource'], $cycle['resource']);
+            $nested['tail'] = ['number' => 23];
+            $cycle['tail'] = ['number' => 31];
+            $restored = unserialize(serialize(Collection::from([$nested, $cycle])));
+            same($restored->get(0)['tail'], ['number' => 23]);
+            same($restored->get(1)['tail'], ['number' => 31]);
+            same(is_resource($resource), true);
+
+            fclose($resource);
+            $nested['closed'] = $resource;
+            $cycle['closed'] = $resource;
+            raises(LogicException::class, static fn () => serialize(Collection::from([$nested])));
+            raises(LogicException::class, static fn () => serialize(ListCollection::from([$cycle])));
+        } finally {
+            if (is_resource($resource)) {
+                fclose($resource);
+            }
+        }
+    },
     'deterministic differential tests against native arrays' => static function (): void {
         mt_srand(424242);
         for ($round = 0; $round < 200; ++$round) {
