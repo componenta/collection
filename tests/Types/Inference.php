@@ -271,5 +271,5 @@ function checkExternalTraitInference(): void
     $selected = $custom->reject(static fn (User $user): bool => $user->name === 'Bob');
     assertType('list<Componenta\Collection\Tests\Types\User>', $selected->toList());
     $count = $selected->reduce(static fn (int $count, User $user): int => $count + 1, 0);
-    assertType('int', $count);
+    assertType('int<0, max>', $count);
 }

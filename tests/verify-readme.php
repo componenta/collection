@@ -15,6 +15,7 @@ foreach (['README.md', 'README.ru.md'] as $name) {
         throw new RuntimeException('Cannot read ' . $name);
     }
 
+    $markdown = str_replace("\r\n", "\n", $markdown);
     $count = preg_match_all('~^```php[ \t]*\R~m', $markdown);
     preg_match_all('~^```php[ \t]*\R(.*?)^```[ \t]*\R\R^```text[ \t]*\R(.*?)^```[ \t]*$~ms', $markdown, $examples, PREG_SET_ORDER);
     if ($count === false || $count === 0 || count($examples) !== $count) {
@@ -50,7 +51,9 @@ foreach (['README.md', 'README.ru.md'] as $name) {
             fclose($pipes[1]);
             $status = proc_close($process);
 
-            if ($status !== 0 || $output === false || rtrim($output, "\r\n") !== rtrim($expected, "\r\n")) {
+            if ($status !== 0 || $output === false
+                || rtrim(str_replace("\r\n", "\n", $output), "\n") !== rtrim($expected, "\n")
+            ) {
                 throw new RuntimeException($label . " failed (exit $status).\nExpected:\n" . $expected . "\nActual:\n" . $output);
             }
 
