@@ -6,15 +6,11 @@
 
 ## Установка
 
-Библиотека находится в разработке, стабильный релиз пока не опубликован. Требуется PHP 8.5, `componenta/arrayable:^1.0` и `componenta/number:dev-main`. В проекте-потребителе добавьте репозитории разрабатываемых пакетов и явно укажите версии:
+Collection требует PHP 8.5 и использует стабильные релизы Componenta Arrayable и Number ветки 1.x.
 
 ```bash
-composer config repositories.componenta-collection vcs https://github.com/componenta/collection
-composer config repositories.componenta-number vcs https://github.com/componenta/number
-composer require componenta/collection:dev-main componenta/number:dev-main
+composer require componenta/collection
 ```
-
-Composer не наследует настройки репозиториев зависимостей: они должны быть указаны в корневом проекте. После публикации совместимых стабильных версий следует использовать их.
 
 ## Виды коллекций
 

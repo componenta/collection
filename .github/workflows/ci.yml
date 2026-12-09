@@ -63,15 +63,14 @@ jobs:
                       "url": "../package",
                       "options": {
                           "symlink": false,
-                          "versions": {"componenta/collection": "dev-main"}
+                          "versions": {"componenta/collection": "1.0.0"}
                       }
-                  },
-                  {"type": "vcs", "url": "https://github.com/componenta/number"}
+                  }
               ],
               "require": {
-                  "componenta/collection": "dev-main",
-                  "componenta/number": "dev-main"
-              }
+                  "componenta/collection": "1.0.0"
+              },
+              "minimum-stability": "stable"
           }
           JSON
           composer install --prefer-dist --no-interaction --no-dev

@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.5",
         "componenta/arrayable": "^1.0",
-        "componenta/number": "dev-main"
+        "componenta/number": "^1.0"
     },
     "require-dev": {
         "pestphp/pest": "^4.0",
@@ -34,10 +34,6 @@
         "test:docs": "@php tests/verify-readme.php",
         "test:types": "@php tests/verify-type-errors.php"
     },
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/componenta/number"
-        }
-    ]
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }

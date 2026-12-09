@@ -6,15 +6,11 @@ Immutable, ordered collections for PHP 8.5+. Work with keyed data, zero-based li
 
 ## Installation
 
-The package is currently in development and has no stable release. It requires PHP 8.5, `componenta/arrayable:^1.0` and `componenta/number:dev-main`. In a consuming Composer project, add the development repositories and explicitly allow those development versions:
+Collection requires PHP 8.5 and uses the stable 1.x releases of Componenta Arrayable and Number.
 
 ```bash
-composer config repositories.componenta-collection vcs https://github.com/componenta/collection
-composer config repositories.componenta-number vcs https://github.com/componenta/number
-composer require componenta/collection:dev-main componenta/number:dev-main
+composer require componenta/collection
 ```
-
-Repository declarations belong to the root project. A dependency's own VCS repository configuration is not inherited by Composer. Prefer compatible tagged versions once available.
 
 ## Choose a collection
 
