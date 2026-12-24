@@ -63,12 +63,12 @@ jobs:
                       "url": "../package",
                       "options": {
                           "symlink": false,
-                          "versions": {"componenta/collection": "1.0.0"}
+                          "versions": {"componenta/collection": "1.0.1"}
                       }
                   }
               ],
               "require": {
-                  "componenta/collection": "1.0.0"
+                  "componenta/collection": "1.0.1"
               },
               "minimum-stability": "stable"
           }

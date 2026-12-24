@@ -5,11 +5,11 @@
     "license": "MIT",
     "require": {
         "php": "^8.5",
-        "componenta/arrayable": "^1.0",
-        "componenta/number": "^1.0"
+        "componenta/arrayable": "^1.0.1",
+        "componenta/number": "^1.2"
     },
     "require-dev": {
-        "pestphp/pest": "^4.0",
+        "pestphp/pest": "^4.0 || ^5.5",
         "phpbench/phpbench": "^1.7",
         "phpstan/phpstan": "^2.1"
     },
@@ -35,5 +35,11 @@
         "test:types": "@php tests/verify-type-errors.php"
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0.x-dev",
+            "dev-dev": "1.0.x-dev"
+        }
+    }
 }

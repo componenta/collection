@@ -459,6 +459,37 @@ return [
         }
         same($c->toArray(), [1, 2]);
     },
+    'nested one-shot traversal propagates the inner failure and closes both sources' => static function (): void {
+        $closed = [];
+        $error = new RuntimeException('inner');
+        $inner = LazyCollection::once((static function () use (&$closed, $error): Generator {
+            try {
+                yield 'key' => 1;
+                throw $error;
+            } finally {
+                $closed[] = 'inner';
+            }
+        })());
+        $outer = LazyCollection::once((static function () use ($inner, &$closed): Generator {
+            try {
+                yield 'group' => $inner;
+                throw new LogicException('Outer source advanced after failure.');
+            } finally {
+                $closed[] = 'outer';
+            }
+        })());
+        $values = $outer->flatMap(static fn (LazyCollection $group): iterable => $group);
+
+        try {
+            $values->collectList();
+            throw new LogicException('Missing inner failure.');
+        } catch (RuntimeException $caught) {
+            same($caught, $error);
+        }
+        same($closed, ['inner', 'outer']);
+        raises(LogicException::class, static fn () => $outer->first());
+        raises(LogicException::class, static fn () => $inner->first());
+    },
     'one-shot source releases owned generators after early termination' => static function (): void {
         $closed = false;
         $sequence = LazyCollection::once((static function () use (&$closed): Generator {
