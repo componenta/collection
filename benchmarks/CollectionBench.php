@@ -89,18 +89,29 @@ final class CollectionBench
         $result = $this->collection->unique();
     }
 
-    #[Bench\BeforeMethods('setUp')]
-    public function benchIntersectNativeScan(): void
+    public function prepareIntersection(): void
     {
-        $other = range(5000, 15000);
-        $result = array_filter($this->input, static fn (int $value): bool => in_array($value, $other, true));
+        $this->setUp();
+        $expected = range(5000, 10000);
+        if ($this->benchIntersectNativeScan() !== $expected || $this->benchIntersectIndexed() !== $expected) {
+            throw new LogicException('Both intersections must produce the expected reindexed list.');
+        }
     }
 
-    #[Bench\BeforeMethods('setUp')]
-    public function benchIntersectIndexed(): void
+    /** @return list<int> */
+    #[Bench\BeforeMethods('prepareIntersection')]
+    public function benchIntersectNativeScan(): array
     {
         $other = range(5000, 15000);
-        $result = $this->collection->intersect($other);
+        return array_values(array_filter($this->input, static fn (int $value): bool => in_array($value, $other, true)));
+    }
+
+    /** @return list<int> */
+    #[Bench\BeforeMethods('prepareIntersection')]
+    public function benchIntersectIndexed(): array
+    {
+        $other = range(5000, 15000);
+        return $this->collection->intersect($other)->toArray();
     }
 
     #[Bench\BeforeMethods('setUp')]
